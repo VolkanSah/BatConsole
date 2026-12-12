@@ -1,275 +1,114 @@
-# x201 – Web Server & Database Setup
+# Development, Git and services
 
-## Table of Contents
+This chapter is optional. Install only what you need. Verify package names and service behavior on Ubuntu 26.04 before treating the examples as tested. Keep a local console or a working SSH connection available.
 
-1. [LAMP + Python Stack](#1-lamp--python-stack)
-2. [Secure & Harden Databases](#2-secure--harden-databases)
-3. [Python AI Environment](#3-python-ai-environment)
-4. [Web Management Tools](#4-web-management-tools)
-5. [Performance Optimizations](#5-performance-optimizations)
-6. [Security Configuration & Tor](#6-security-configuration--tor)
-7. [Finalization](#7-finalization)
-8. [Useful Links](#8-useful-links)
-
----
-
-## 1. LAMP + Python Stack
-
-### Apache + PHP
+## Git basics
 
 ```bash
-sudo apt install apache2 php8.3 php8.3-fpm libapache2-mod-php8.3
-````
-
-### PHP Extensions
-
-```bash
-sudo apt install php8.3-mysql php8.3-pgsql php8.3-gd php8.3-curl \
-php8.3-zip php8.3-xml php8.3-mbstring php8.3-intl php8.3-bcmath \
-php8.3-imagick php8.3-opcache php8.3-apcu php8.3-sqlite3 \
-php8.3-ldap php8.3-imap php8.3-soap php8.3-xmlrpc php8.3-xsl php8.3-bz2
+sudo apt install git openssh-client rsync
+ git --version
 ```
 
-### Databases
+Set your own identity:
+
+```bash
+git config --global user.name 'YOUR NAME'
+git config --global user.email 'YOUR EMAIL'
+```
+
+Undo a value with `git config --global --unset user.name` or the corresponding `user.email` key. Clone your repository with `git clone YOUR_REPOSITORY_URL`. Never paste private keys or tokens into documentation or issues.
+
+Optional graphical history viewer:
+
+```bash
+sudo apt install gitk
+```
+
+Remove with `sudo apt remove gitk`.
+
+## Apache and PHP
+
+Install a small starting point. Add PHP extensions only when your projects need them:
+
+```bash
+sudo apt install apache2 php libapache2-mod-php php-mysql php-pgsql
+sudo apache2ctl configtest
+systemctl status apache2 --no-pager
+```
+
+This example uses the Apache PHP module, not PHP FPM. Choose one approach deliberately. PHP 8.5 is the Ubuntu 26.04 default; check `php -v` on the actual machine. Apache installation may start a server reachable on your local network. Check `sudo ss -tulpn` and your firewall before storing project files in its document root.
+
+Stop and prevent automatic startup when the server is not needed:
+
+```bash
+sudo systemctl disable --now apache2
+```
+
+Restore with `sudo systemctl enable --now apache2`. To uninstall, use `sudo apt remove` with the packages you chose and inspect the proposed changes. Configuration and project files may remain. Do not delete them without a backup.
+
+## MariaDB and PostgreSQL
 
 ```bash
 sudo apt install mariadb-server postgresql postgresql-contrib
+systemctl status mariadb postgresql --no-pager
+sudo ss -tulpn
 ```
 
-### Python (for AI & Backend)
+Ubuntu 26.04 ships PostgreSQL 18 and MariaDB 11.8. Check the installed versions and bind addresses instead of assuming them. Keep databases local by default. Create a separate database and a least privilege user for each application. Do not change the PostgreSQL administrator authentication merely to make an application work.
+
+If the databases are not needed all the time, stop and disable the relevant service. Do not stop PostgreSQL while Forgejo depends on it.
 
 ```bash
-sudo apt install python3.12 python3.12-venv python3-pip
+sudo systemctl disable --now mariadb
+sudo systemctl disable --now postgresql
 ```
 
----
+Restore each with `sudo systemctl enable --now SERVICE`. For PostgreSQL, inspect the actual cluster state with `pg_lsclusters` if the wrapper service status is unclear. Removing packages is not the same as deleting database data; back up and verify before any purge.
 
-## 2. Secure & Harden Databases
+## Adminer or phpMyAdmin
 
-### Secure MariaDB
+Adminer supports PostgreSQL and MariaDB. phpMyAdmin focuses on MySQL and MariaDB. Ubuntu 26.04 offers an `adminer` package. Before installation, decide how to restrict the web interface. A database bound to localhost is not enough if a publicly accessible web application can connect to it. Start with local only access or an authenticated, encrypted tunnel. Configure and test access restrictions before putting real credentials in the tool. This guide does not yet provide a tested deployment recipe.
+
+## Forgejo: planned recipe
+
+Forgejo is the primary Git service in this project. The intended setup is a dedicated service account, a dedicated PostgreSQL database and user, local backups, and optional mirrors to GitHub and GitLab. The web service can run while the desktop is closed.
+
+Do not deploy a guessed recipe. We will pin an official Forgejo release, verify its download and compatibility, configure the service and test installation, updates, restoration and removal on the actual machine. Mirroring Git objects is not a complete Forgejo backup: the database, configuration, attachments, LFS objects and other data also matter. Pushing to GitHub or GitLab can trigger their CI workflows unless configured otherwise.
+
+A portable server changes networks. Decide which interfaces expose Forgejo and SSH, and use appropriate authentication and encryption before exposing them to a customer network or the internet. Backups must also be encrypted when they contain customer data.
+
+## Python environments with uv
+
+`uv` is a Python package and project manager. It is not UFW. It can manage project environments without installing project libraries into the system Python. Install it using an official method from the [uv documentation](https://docs.astral.sh/uv/getting-started/installation/) after reviewing it; this guide does not pipe an unreviewed remote script into a shell. Check `uv --version` afterward.
+
+Example in a new project directory:
 
 ```bash
-sudo mysql_secure_installation
+mkdir myproject
+cd myproject
+uv init
+uv add requests
+uv run python -c 'import requests; print(requests.__version__)'
 ```
 
-### Set PostgreSQL Password
+`uv init` creates project metadata. `uv add` modifies project dependencies and creates or updates a lockfile and environment. Inspect changes with `git status`. Do not run this in an existing project before reading its configuration.
+
+To remove the example dependency:
 
 ```bash
-sudo -u postgres psql
-ALTER USER postgres PASSWORD 'your_strong_password';
-\q
+uv remove requests
 ```
 
-### Change Auth Method (example for version 16)
+To remove the local environment, close programs using it and delete the project's `.venv` directory only after confirming the path. Back up or remove the project directory only when you no longer need it. Uninstall uv using the method corresponding to how it was installed. Do not delete an entire cache or project tree without reviewing it.
 
-```bash
-sudo nano /etc/postgresql/16/main/pg_hba.conf
+## Environment files
+
+A `.env` file is a common convention, not magic: an application or library must explicitly load it. Keep secrets out of Git and out of web served directories. Use a nonsecret `.env.example` to document required names.
+
+```text
+# .env.example: no real passwords here
+DATABASE_HOST=127.0.0.1
+DATABASE_NAME=example
 ```
 
-Change:
-
-```conf
-local   all   postgres   peer
-```
-
-to:
-
-```conf
-local   all   postgres   md5
-```
-
-### Harden PostgreSQL Configuration
-
-```bash
-sudo nano /etc/postgresql/16/main/postgresql.conf
-```
-
-Recommended settings:
-
-```conf
-listen_addresses = 'localhost'
-ssl = on
-log_connections = on
-log_disconnections = on
-```
-
-###  Basic Firewall Rules (UFW) for Local & Secure Server Setups
-
-We use **UFW** (Uncomplicated Firewall) for easy rule management.
-
-### ✳️ Recommended Defaults
-
-```bash
-# Deny all incoming by default (sane baseline)
-sudo ufw default deny incoming
-
-# Allow all outgoing connections
-sudo ufw default allow outgoing
-
-```
-
-### 🖧 Allow Secure Local Network Access
-
-```bash
-# Allow SSH from trusted internal network (adjust subnet as needed)
-sudo ufw allow from 192.168.3.0/24 to any port 22 comment 'SSH from LAN'
-```
-
-> ⚠️ Never open SSH to the world unless absolutely required and properly hardened!
-
-
-### 🌐 Web Server Rules
-
-```bash
-# Allow standard HTTP/HTTPS traffic
-sudo ufw allow 80/tcp comment 'HTTP'
-sudo ufw allow 443/tcp comment 'HTTPS'
-
-```
-
-### 🗄️ Database Access — Local Only
-
-```bash
-# MariaDB (MySQL) on localhost only
-sudo ufw allow from 127.0.0.1 to any port 3306 comment 'Local MariaDB access only'
-
-# PostgreSQL on localhost only
-sudo ufw allow from 127.0.0.1 to any port 5432 comment 'Local PostgreSQL access only'
-```
-
-> 🛑 **Important:** Never expose database ports publicly unless you:
->
-> * Use strong authentication
-> * Enforce ACL/IP whitelisting
-> * Understand the risk of network-level DB enumeration
-
-If you're routing through **Tor hidden services** and plan to expose database ports via `.onion`, **reconsider**. It's only recommended for advanced use cases with:
-
-* Secure tunnels
-* Strong credentials
-* Encrypted transport (SSL/TLS or similar)
-
-### Reset UFW
-```
-sudo ufw reset
-```
-
-
-### 🔁 Restart Services & Apply Rules
-
-```bash
-# Restart relevant services
-sudo systemctl restart apache2 mariadb postgresql
-
-# Enable firewall
-sudo ufw enable
-```
-
-
-
-## 3. Python AI Environment
-
-### Virtual Environment
-
-```bash
-python3 -m venv ~/ai-env
-source ~/ai-env/bin/activate
-```
-
-### Install Libraries
-
-```bash
-pip install numpy pandas scikit-learn matplotlib jupyter
-pip install torch torchvision transformers datasets
-```
-
----
-
-## 4. Web Management Tools
-
-## 4. Web Management Tools
-
-| Tool     | Installation                                                             | Port / Context         |
-|----------|--------------------------------------------------------------------------|------------------------|
-| Adminer  | `wget -O /var/www/html/adminer.php https://www.adminer.org/latest.php`   | 80                    |
-| Jupyter  | `pip install jupyter` (runs in `~/ai-env`)                               | 8888                  |
-| Pros     | `use brain.bin`  *(manual launch in your skull directory)*               | shell / Realität       |
-
-
----
-
-## 5. Performance Optimizations
-
-### Enable Apache Modules
-
-```bash
-sudo a2enmod proxy_fcgi setenvif headers expires deflate http2 rewrite ssl
-```
-
-### Enable PHP-FPM Config
-
-```bash
-sudo a2enconf php8.3-fpm
-```
-
-### Adjust Opcache
-
-```ini
-# /etc/php/8.3/fpm/php.ini
-opcache.memory_consumption=128
-opcache.max_accelerated_files=4000
-```
-
----
-
-## 6. Security Configuration & Tor
-
-### Setup Tor Hidden Service
-
-```bash
-sudo apt install tor
-sudo nano /etc/tor/torrc
-```
-
-Example configuration:
-
-```conf
-HiddenServiceDir /var/lib/tor/hidden_service/
-HiddenServicePort 80 127.0.0.1:80
-```
-
-> Warning: Never link services in Hidden Service directly to PostgreSQL/MariaDB without strong authentication!
-
-### Additional Security Packages
-
-```bash
-sudo apt install fail2ban ufw modsecurity
-```
-
-### More Tools (optional)
-
-```bash
-sudo apt install imagemagick redis-server php8.3-redis memcached php8.3-memcached \
-ffmpeg ghostscript webp certbot
-```
-
----
-
-
-### Chapters
-
-- [Cap-2: x201 – Web Server & Database Setup](cap-2.md)
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
-
-## 8. Useful Links
-
-* [Apache Performance Tuning](https://httpd.apache.org/docs/2.4/misc/perf-tuning.html)
-* [PostgreSQL Security Docs](https://www.postgresql.org/docs/current/security.html)
-* [Tor Project Support](https://support.torproject.org/)
-
-
-
+Add `.env` to the project's `.gitignore` before creating secrets. This does not remove files already tracked or secrets already committed. If a secret has been committed, rotate it and review the repository history and copies. Restrict file permissions and access to the owning user as appropriate. Removing a `.env` file can break the application, so back it up securely before changing it.

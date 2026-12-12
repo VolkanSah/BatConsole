@@ -1,331 +1,262 @@
-# x201 – BatConsole Setup & Tuning Guide
+# BatConsole
 
-### What to do with an old Lenovo X201?
+A practical guide to giving old computers a useful second life. Start with Ubuntu Server, add a desktop only when you want one, and choose the services that fit your work.
 
-**Turn it into a full-featured, hardened development and AI-ready home server with WIFI— all for less than $50.**
+The reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. Other computers can follow the same guide, but firmware, network devices, graphics and performance vary. Ubuntu Server 26.04 LTS amd64 is the target. Check whether your processor supports 64 bit before installing.
 
--> **Or just a cool server guide for your $20,000 beast.**
+This is a guide, not an automatic installer. Read each command and replace example values before running it. Sections labelled optional are not required for the base system. A rollback is included wherever we change persistent configuration.
 
-This isn’t some minimalistic “just get it running” script — this is the full deal:  
-A fully tuned server setup built for real-world devs, sysadmins, privacy nerds, and AI explorers.
+**Status:** This edition is being prepared for hands on testing. Commands and packages must be verified on the target installation before the guide is advertised as tested. A successful result on one machine does not guarantee the same result on another.
 
-What’s included:
-- ⚙️ Full development stack (Apache, PHP, Python, and more)  
-- 🛡️ Security hardening (firewall, headers, sysctl, mod_security, fail2ban)  
-- 🤖 AI compatibility (for local models and LLM workflows)  
-- 📡 Wi-Fi-ready for mobile or indoor deployments  
-- 🧪 Testing tools & practical use cases  
-- ☕ And much more... you’ll need time — and a lot of coffee.
+If this project helps you, a GitHub star is appreciated. ⭐
 
-> This repo uses the legendary X201 M520 i5 (8GB Samsung RAM + a $20 Sandisk SSD Plus)  
-> with original hardware and Nano Plastic Cooling paste. The results are incredible —  
-> it even blows AI minds, because real-world speeds don’t match training data assumptions.  
->  
-> If it runs *smoothly* on this 2010 laptop, it'll **crush it** on any modern machine.
+## Contents
 
-> TL;DR: **Old laptop? Spare desktop? Forgotten NUC?**  
-> This guide turns it into a reliable, secure, and powerful machine — no cloud required, no corporate fluff.
+1. [Prepare the machine](#1-prepare-the-machine)
+2. [Install Ubuntu Server](#2-install-ubuntu-server)
+3. [Connect to WiFi](#3-connect-to-wifi)
+4. [Update and install basic tools](#4-update-and-install-basic-tools)
+5. [Basic security](#5-basic-security)
+6. [Optional desktop](#6-optional-desktop)
+7. [Next chapters](#7-next-chapters)
 
----
+## 1. Prepare the machine
 
-### 🔍 Extra Docs Included
+Back up anything you want to keep before partitioning. Test that the backup can be read on another device. Installation can erase the selected disk.
 
-Prefer Debian? No problem — the setup is almost identical.  
-Curious about the software stack choices?
+Download the Ubuntu Server 26.04 LTS amd64 image from [Ubuntu](https://ubuntu.com/download/server). Verify the download using Ubuntu's published checksums and signature, then write it to a USB drive with your preferred imaging tool. Boot the target device from USB, commonly using F12 on a ThinkPad.
 
-- 👉 [`why-ubuntu.md`](why-ubuntu.md) – Why this project chose Ubuntu over Debian  
-- 👉 [`why-apache.md`](why-apache.md) – Why Apache is still the king for dynamic applications
+A wired connection makes installation easier but is not mandatory. You can install from the USB image without internet if the installer accepts your hardware. Updates and extra packages require a working network and a reachable Ubuntu package mirror. Firmware missing from the image may prevent WiFi from working until you obtain it separately.
 
+## 2. Install Ubuntu Server
 
+1. Choose language and keyboard layout.
+2. Configure networking if the installer detects an interface. If WiFi is available, select your home network or your phone hotspot. Otherwise continue without networking if the installer allows it and use the next section afterward.
+3. Choose storage carefully. Review the disk and partition summary before confirming destructive changes.
+4. For a portable device containing private or customer data, consider disk encryption in the storage setup. Record the recovery information safely and test your unlock procedure. Encryption does not replace backups and does not protect an already unlocked system.
+5. Create your normal user. Install OpenSSH Server when offered if you intend to connect remotely. It may require a network connection depending on the installation media and available packages.
+6. Finish installation, remove the USB drive when asked and reboot.
 
-
-
-
-
-
-# Table of Contents
-
-- [1. System Optimization & Cooling](#️-1-system-optimization--cooling)
-  - [TLP for Battery & CPU Optimization](#tlp-for-battery--cpu-optimization)
-  - [Set CPU Governor](#set-cpu-governor)
-    - [Recommended (Permanent)](#recommended-permanent)
-  - [Monitor Temperatures](#monitor-temperatures)
-    - [Display CPU Frequency](#display-cpu-frequency)
-- [ 2. BIOS Tuning](#-2-bios-tuning)
-- [3. Fan & Stress Testing (optional)](#3-fan--stress-testing-optional)
-- [4. Wi-Fi Setup for Server Mode (2 options)](#-4-wi-fi-setup-for-server-mode-2-options)
-  - [WPA Configuration](#wpa-configuration)
-  - [Netplan Configuration](#netplan-configuration)
-    - [Set Permissions & Apply](#-set-permissions--apply)
-  - [Test Wi-Fi](#test-wi-fi)
-- [5. Basic Protection & Security](#-5-basic-protection--security)
-  - [Harden the System](#harden-the-system)
-  - [ClamAV (Antivirus)](#clamav-antivirus)
-  - [chkrootkit (Rootkit Detection)](#chkrootkit-rootkit-detection)
-  - [rkhunter (Advanced Rootkit Detection)](#rkhunter-advanced-rootkit-detection)
-  - [fail2ban (Brute-Force Protection)](#fail2ban-brute-force-protection)
-    - [Example SSH Protection](#example-ssh-protection)
-    - [Apply Config](#apply-config)
-- [Final Step](#-final-step)
-- [Cap-2: Web Server & Database Setup](cap-2.md)
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
-- [Support Note & Human Sanity Disclaimer™](#-support-note--human-sanity-disclaimer)
-- [Support](#support)
-- [License](#license)
-
-
-Let us start: First you must learn some basics
-
-## ⚙️ 1. System Optimization & Cooling
-
-### TLP for Battery & CPU Optimization
+If OpenSSH was not installed, install it after networking works:
 
 ```bash
-sudo apt install tlp tlp-rdw
-sudo systemctl enable tlp --now
+sudo apt update
+sudo apt install openssh-server
+sudo systemctl status ssh
 ```
 
-###  Set CPU Governor
+To remove it later, first ensure you have local console access:
 
 ```bash
-sudo apt install cpufrequtils
-echo 'GOVERNOR="powersave"' | sudo tee /etc/default/cpufrequtils
-sudo systemctl restart cpufrequtils
+sudo apt remove openssh-server
 ```
 
-####  Recommended (Permanent)
+## 3. Connect to WiFi
+
+A home router and a phone hotspot are both WiFi access points. Use either network's name and password in one of the methods below. On a phone, enable the hotspot first. Older WiFi cards may only support 2.4 GHz and may not support WPA3. If necessary, select 2.4 GHz and a compatible security mode on the phone, if available. Change the phone back afterward if you adjusted it.
+
+Find the interface and check what manages it:
 
 ```bash
-echo 'GOVERNOR="conservative"' | sudo tee /etc/default/cpufrequtils
-sudo systemctl restart cpufrequtils
+ip -br link
+command -v nmcli || true
+sudo netplan status
 ```
 
-###  Monitor Temperatures
+Your interface might be named `wlp3s0`, not the name in the examples. Do not paste WiFi passwords or secret configuration into public issues.
+
+### Method A: NetworkManager, if already installed
+
+Use this method if `nmcli` is present and NetworkManager manages your WiFi interface. A fresh server installation may not have it, so use Method B or temporary Ethernet if necessary.
 
 ```bash
-sudo apt install lm-sensors
-sudo sensors-detect
-watch -n 1 "sensors && cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"
+nmcli device status
+nmcli device wifi list
+nmcli --ask device wifi connect 'YOUR_NETWORK_NAME' ifname YOUR_WIFI_INTERFACE
 ```
 
-####  Display CPU Frequency
+The interactive prompt avoids placing the password in your shell history. Verify:
 
 ```bash
-watch -n 1 "grep 'MHz' /proc/cpuinfo"
+nmcli device status
+ip route
+ping -c 3 1.1.1.1
+getent hosts ubuntu.com
 ```
 
-
-
-## 🧬 2. BIOS Tuning
-
-* ✅ Enable **Hyper-Threading**
-* ❌ Disable **Intel Turbo Boost** (if overheating)
-* 🔧 Set fan control to **Performance** (if available)
-
-
-
-##  3. Fan & Stress Testing (optional)
+To disconnect or remove a saved connection later, inspect the actual connection name first:
 
 ```bash
-sudo apt install fancontrol stress s-tui
+nmcli connection show
+nmcli connection down 'YOUR_CONNECTION_NAME'
+# To forget the saved connection as well:
+nmcli connection delete 'YOUR_CONNECTION_NAME'
 ```
 
+### Method B: Netplan on a server without NetworkManager
 
-## 📶 4. Wi-Fi Setup for Server Mode (2 options)
+Use this when the server already has Netplan and `systemd-networkd`, and the WiFi device and its firmware are available. Check existing files before changing anything:
 
-###  WPA Configuration (`/etc/wpa_supplicant/wpa_supplicant.conf`)
-
-```conf
-ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev
-update_config=1
-country=DE
-
-network={
-    ssid="YourNetworkName"
-    psk="YourPassword"
-    key_mgmt=WPA-PSK
-}
+```bash
+ls -l /etc/netplan/
+sudo netplan get
+systemctl status systemd-networkd --no-pager
 ```
 
-###  Netplan Configuration (`/etc/netplan/01-netcfg.yaml`)
+Do not publish the output of `netplan get`: it can contain passwords. Netplan combines its YAML files. Check for existing definitions of the same interface and avoid conflicting configurations. Back up any existing file before modifying it. If a file is generated by cloud init, understand its owner before changing it.
+
+If no existing file configures your WiFi interface, create a separate file:
+
+```bash
+sudo nano /etc/netplan/90-batconsole-wifi.yaml
+```
+
+Replace the interface, network name and password. Keep the indentation. This example assumes the values do not contain characters needing extra YAML escaping:
 
 ```yaml
 network:
   version: 2
   renderer: networkd
   wifis:
-    wlp2s0:
+    wlp3s0:
       dhcp4: true
       access-points:
-        "YourNetworkName":
-          password: "YourPassword"
+        "YOUR_NETWORK_NAME":
+          password: "YOUR_WIFI_PASSWORD"
 ```
 
-#### 🔒 Set Permissions & Apply
+Protect the file and test the change:
 
 ```bash
-sudo chmod 600 /etc/netplan/01-netcfg.yaml
-sudo netplan apply
+sudo chmod 600 /etc/netplan/90-batconsole-wifi.yaml
+sudo netplan try
 ```
 
-### Test Wi-Fi
+Confirm within the displayed timeout only after checking connectivity. The password is stored on disk in this root readable file. `netplan try` attempts rollback if not confirmed, but is not a substitute for console access or a backup. Test with `ip route`, `ping -c 3 1.1.1.1` and `getent hosts ubuntu.com`.
+
+To undo this new file, preferably at the local console:
 
 ```bash
-iw dev wlp2s0 link                # Connection status
-ip route | grep default           # Active interface
-ping -I wlp2s0 8.8.8.8            # Ping test via Wi-Fi
+sudo rm /etc/netplan/90-batconsole-wifi.yaml
+sudo netplan try
 ```
 
+If you modified an existing file instead, restore your backup and run `sudo netplan try`. Do not remove files that were already present. If WiFi firmware or a required backend package is missing and there is no internet, use Ethernet, phone USB tethering if supported, or download the needed packages and dependencies on another computer. Do not assume every phone or adapter works offline.
 
+## 4. Update and install basic tools
 
-## 🔒 5. Basic Protection & Security
-
-###  Harden the System
-#### Basics
+Once connected:
 
 ```bash
-# Disable Dash as /bin/sh (for compatibility)
-sudo dpkg-reconfigure dash
-# Choose “No” when asked for default system shell
-
-# Disable AppArmor (if not needed)
-sudo systemctl stop apparmor
-sudo systemctl disable apparmor
-sudo apt purge apparmor apparmor-utils -y
+sudo apt update
+sudo apt upgrade
+sudo apt install git openssh-client rsync htop ncdu curl wget unzip
 ```
 
-
-### ClamAV (Antivirus)
-
-```bash
-sudo apt install clamav clamav-daemon -y
-sudo systemctl enable clamav-freshclam --now
-sudo freshclam
-```
-
-###  chkrootkit (Rootkit Detection)
-
-```bash
-sudo apt install chkrootkit -y
-sudo chkrootkit
-```
-
-###  rkhunter (Advanced Rootkit Detection)
-
-```bash
-sudo apt install rkhunter -y
-sudo rkhunter --update
-sudo rkhunter --propupd
-sudo rkhunter --check
-```
-
-###  fail2ban (Brute-Force Protection)
-
-```bash
-sudo apt install fail2ban -y
-sudo cp /etc/fail2ban/jail.conf /etc/fail2ban/jail.local
-```
-
-#### Example SSH Protection (`/etc/fail2ban/jail.local`):
-
-```ini
-[sshd]
-enabled = true
-port = ssh
-filter = sshd
-logpath = /var/log/auth.log
-maxretry = 3
-bantime = 3600
-findtime = 600
-```
-
-#### Apply Config
-
-```bash
-sudo systemctl restart fail2ban
-```
-
-**more hardening in  [capter-5](cap-5.md)**
-
-
-
-## 🎉 Final Step
-
-Your X201 is now basic optimized and basic secured. Reboot the system to apply all changes and go to second Chapter
+`htop` shows processes, `ncdu` helps inspect disk usage, and `rsync` copies files. Review package prompts. After a kernel or security update, reboot when appropriate:
 
 ```bash
 sudo reboot
 ```
 
+To remove optional tools later, use `sudo apt remove` followed by the exact package names. Review any proposed removals; do not blindly run `autoremove` on a system you rely on. Removing `openssh-client` removes the SSH client, not the server.
 
+## 5. Basic security
 
-### Chapters
+Security depends on how the machine is used. Start with updates, good passwords, backups, encrypted storage where needed, and services that listen only where intended. Keep AppArmor enabled. Optional scanners are not a substitute for patching and backups.
 
-- [Cap-2: x201 – Web Server & Database Setup](cap-2.md) <- next step?
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
+Inspect the system:
 
+```bash
+sudo aa-status
+sudo ss -tulpn
+systemctl --failed
+sudo ufw status verbose
+```
 
+Do not post the full output publicly without reviewing it for sensitive information. A listening service is not automatically exposed to the internet; its bind address, firewall and network all matter.
 
+### Optional: UFW firewall
 
----
+⚠️ Firewall changes can disconnect SSH. Keep local console access and an existing SSH session open. First identify the actual SSH port with `sudo ss -tlnp`. The following example assumes TCP port 22.
 
-## 🤖 Support Note & Human Sanity Disclaimer™
+```bash
+sudo apt install ufw
+sudo ufw status verbose
+sudo ufw allow 22/tcp comment 'SSH'
+sudo ufw enable
+sudo ufw status numbered
+```
 
-This project was born not just from curiosity, but mostly because I was too lazy to remember every damn package and config flag.  
-So I asked some AI buddies – ChatGPT, DeepSeek, and a few others. They tried hard... but mostly just repeated the same sanitized tech-manual fluff.  
-In the end, it always takes a stubborn human with a **Thank Pad** (yes, *ThinkPad*) to fix the chaos and make things actually work™.
+Open a **second** SSH session and confirm it works before closing the first. This example permits SSH from any network that can reach the machine; later restrict access to trusted sources where practical. Do not open database or web administration ports by default.
 
-This whole setup was handcrafted with caffeine, rage against broken tutorials, deep system logs, and a little help from not-so-evil AI.
+To disable the firewall if necessary, use the local console or a still working SSH session:
 
-✨ **AI isn’t evil. But humans can be.** Let’s use the machine to build, not to break.
+```bash
+sudo ufw disable
+```
 
-⭐ If this project helped you, drop a star.  
-🥖 If you’re rich: sponsor me.  
-🫡 If you’re broke too: respect – now go fix your own ThankPad™.
+This leaves the rules stored but stops UFW filtering. To remove the example rule, inspect `sudo ufw status numbered`, then use the corresponding `sudo ufw delete NUMBER`. Recheck the list before each deletion because rule numbers change. See [firewall and environment management](cap-5.md) before adding more rules.
 
+### Optional: SSH keys
 
-## Support
+On the **client computer**, create a key if you do not already have one, then copy the public key to the ThinkPad:
 
-If this helped you:
+```bash
+ssh-keygen -t ed25519
+ssh-copy-id USER@THINKPAD_IP
+```
 
-* ⭐ the repo  
-* Share it  
-* Visit [Volkan Sah](https://github.com/volkansah)  
-* [Support via GitHub Sponsors](https://github.com/sponsors/volkansah)
+Use the real username and IP. Protect the private key with a passphrase. Test a new connection in a second terminal. This does not disable password login. If you later disable password authentication, validate the effective SSH configuration and test access before closing your working session. Keep local recovery access.
 
----
+To revoke the key later, remove its matching public key line from `~/.ssh/authorized_keys` on the ThinkPad. Keep another working authentication method available.
+
+## 6. Optional desktop
+
+This is the setup chosen for our test machine: XFCE starts manually, without a display manager. Install it after networking and updates work:
+
+```bash
+sudo apt install --no-install-recommends \
+  xorg xinit xfce4 xfce4-terminal thunar mousepad \
+  network-manager network-manager-gnome policykit-1-gnome
+```
+
+NetworkManager installation does not automatically transfer existing Netplan interfaces to its control. Do not switch network backends blindly over SSH. The graphical applet manages only interfaces NetworkManager controls. Verify WiFi and Ethernet separately before documenting this as working on your machine.
+
+As your normal user, check whether an X session file already exists:
+
+```bash
+ls -la ~/.xinitrc
+```
+
+If it does not exist, create it:
+
+```bash
+printf '%s\n' 'exec startxfce4' > ~/.xinitrc
+```
+
+If it already exists, inspect and back it up before editing. Log in on the ThinkPad's local text console and run:
+
+```bash
+startx
+```
+
+Log out of XFCE to return to the console. If X cannot start, inspect the error and Xorg log rather than granting broad privileges blindly. Hardware, Xorg permissions and package availability need testing on the target system.
+
+To undo the session file, remove it only if you created it for this guide: `rm ~/.xinitrc`. Otherwise restore your backup. To remove desktop packages, inspect the proposed removal first. Do not remove NetworkManager while it is your only working network backend.
+
+## 7. Next chapters
+
+* [Development stack, databases, Forgejo and Python environments](cap-2.md)
+* [Hardware checks and practical benchmarks](cap-3.md)
+* [Security audit checklist](cap-4.md)
+* [Firewall, environment files and security management](cap-5.md)
+* [Why Ubuntu?](why-ubuntu.md)
+* [Why Apache?](why-apache.md)
+* [Existing kernel settings for review](etc/sysctl.conf)
+
+The existing sysctl file is a historical reference, not a recommended configuration to apply wholesale.
 
 ## License
 
-🦇 **BatLicense (DBAD Edition) v1.0**  
-> A hybrid license for ethical hackers, builders, and responsible humans. [LICENSE](LICENSE)
-
-### 📜 Core Terms  
-This project is licensed under the [Don't Be a Dick Public License](https://github.com/philsturgeon/dbad),  
-with the following **additional conditions**:
-
-- Don't be a dick.  
-- Respect open-source contributions.  
-- Don’t steal, resell, or wrap this in shady business practices.  
-- If you fork, contribute back. If you fix, share it.  
-- And most importantly: **Be Batman**.
-
----
-
-### ⚡ Credits
-
-- **Mr. Chess aka Volkan Sah** // also known as **Batman** 🦇  
-- **Markdown files powered by:**  
-  - Batman’s caffeine, rage, and grind  
-  - His bro **ChatGPT** (*Wizard-mode engaged*)  
-  - Sparring partners: **Claude AI**, **Gemini**, and **DeepSeek**  
-    > *Thanks for inspiring cross-platform chaos and code sanity.*
-
+See [LICENSE](LICENSE). The current custom license contains placeholders and references to files that need review before reuse. This guide is not a security guarantee.
