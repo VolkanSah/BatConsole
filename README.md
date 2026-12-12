@@ -1,4 +1,5 @@
 # BatConsole
+updated for 2027+
 
 Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
