@@ -1,406 +1,231 @@
-# Chapter 5: Server Hardening
+# Chapter 5: Server hardening
 
-Table of Contents:
-- [Warning](#warning)
-- [SSH Hardening](#ssh-hardening)
-- [Secure Shared Memory](#secure-shared-memory)
-- [Kernel Security (sysctl)](#kernel-security-sysctl)
-- [User Privileges and sudo](#user-privileges-and-sudo)
-- [Firewall Configuration](#firewall-configuration)
-- [Apache Security](#apache-security)
-- [Logging and Monitoring](#logging-and-monitoring)
-- [File System Security](#file-system-security)
-- [Network Security](#network-security)
-- [Manual Verification Points](#manual-verification-points)
-- [You made it!](#you-made-it)
-- [Special thanks](#special-thanks)
-- [Wanna say thanks?](#wanna-say-thanks)
+Optional. This is damage reduction, not a security guarantee. Several settings below can lock you out or break services. Keep local console access, back up each file before editing, test one change at a time and know the rollback. You are responsible for your own system.
 
+## Contents
 
-## Warning
+* [SSH](#ssh)
+* [Firewall](#firewall)
+* [Kernel settings (sysctl)](#kernel-settings-sysctl)
+* [Shared memory](#shared-memory)
+* [Users and sudo](#users-and-sudo)
+* [Apache](#apache)
+* [Logging and fail2ban](#logging-and-fail2ban)
+* [File permissions](#file-permissions)
+* [Packages and services](#packages-and-services)
+* [Manual verification](#manual-verification)
+* [Backups and recovery](#backups-and-recovery)
 
-This is not a security guarantee. This is damage reduction. You are responsible for your own infrastructure. These configurations will break things. Test before production. No support provided.
+## SSH
 
-## SSH Hardening
+Before disabling password login or changing the port:
 
-**Disable root login and password authentication**
+1. Confirm physical console access.
+2. Install and test a public key in a second session.
+3. Back up the file you will change.
+4. Check the effective configuration, including drop-ins and `Match` blocks.
+5. If you change the port, allow the new port in the firewall first.
+6. Validate with `sudo sshd -t`, reload, test a new session, then close the old one.
+
+Ubuntu reads `/etc/ssh/sshd_config.d/*.conf`. Use a drop-in instead of editing the main file:
+
 ```bash
-# Edit /etc/ssh/sshd_config
+sudo nano /etc/ssh/sshd_config.d/10-batconsole.conf
+```
+
+```conf
 PermitRootLogin no
 PasswordAuthentication no
 PubkeyAuthentication yes
-Protocol 2
-Port 2222
 MaxAuthTries 3
 ClientAliveInterval 300
 ClientAliveCountMax 2
 AllowUsers yourusername
 ```
 
-**Restart SSH service**
-```bash
-sudo systemctl restart sshd
-```
-or
-```
-sudo systemctl restart ssh.service
-```
+Optional: `Port 2222`. A different port is not a replacement for authentication. `Protocol 2` is obsolete, do not add it.
 
-**Validation**
 ```bash
 sudo sshd -t
-grep -E "^(PermitRootLogin|PasswordAuthentication|Port)" /etc/ssh/sshd_config
+sudo systemctl reload ssh
+sudo sshd -T | grep -E '^(port|permitrootlogin|passwordauthentication|allowusers) '
 ```
 
+Ubuntu may use socket activation for SSH. If a port change does not take effect, check `systemctl status ssh.socket`. Undo: remove the drop-in, validate, reload.
 
-## Secure Shared Memory 
-#### fstab Hardening:
+## Firewall
 
-Modify /etc/fstab to include the line: 
-```bash
-        tmpfs /run/shm tmpfs defaults,noexec,nosuid 0 0. 
-```
-This prevents execution of code from shared memory and disables set-user-identifier or set-group-identifier bits
-
-## Kernel Security (sysctl)
-
-Harden your Linux kernel security by configuring sysctl parameters. You can either add rules directly to /etc/sysctl.conf or, preferably, create /etc/sysctl.d/99-security.conf and input [this rules](etc/sysctl.conf) there.
-
-**Apply settings**
-```bash
-sudo sysctl -p /etc/sysctl.d/99-security.conf
-```
-
-**Validation**
-```bash
-sudo sysctl -a | grep -E "rp_filter|accept_redirects|send_redirects|accept_source_route|log_martians|icmp_echo_ignore|tcp_syncookies"
-```
-
-## User Privileges and sudo
-
-```bash
-# Only allow specific users to use sudo
-sudo visudo
-```
-
-Dann in der Datei (am besten ganz unten) sowas eintragen:
-
-```bash
-# Only allow your user(s)
-yourusername ALL=(ALL:ALL) ALL
-```
-
-Und ggf. `sudo` für andere Gruppen deaktivieren (z. B. wheel oder sudo group):
-
-```bash
-sudo deluser <username> sudo
-```
-
-**Validation**
-
-```bash
-sudo -l
-getent group sudo
-```
-
-
-
-
-
-
-
-
-
-**Disable unused accounts**
-```bash
-# First check what accounts exist and their purpose
-cat /etc/passwd | grep -E "nobody|daemon|bin|sys|sync|games|man|lp|mail|news|uucp|proxy|www-data|backup|list|irc"
-
-# Only disable accounts you actually don't need
-# Common candidates for most setups:
-sudo usermod -L -s /bin/false games
-sudo usermod -L -s /bin/false news
-sudo usermod -L -s /bin/false uucp
-sudo usermod -L -s /bin/false irc
-
-# CAREFUL - these might be needed depending on your services:
-# www-data (web server - DO NOT disable if running Apache/Nginx)
-# mail (mail services)
-# proxy (proxy services) 
-# backup (backup scripts)
-# nobody (some services use this)
-# daemon (system services)
-```
-
-**Validation**
-```bash
-cat /etc/passwd | grep -E "nobody|daemon|bin|sys|sync|games|man|lp|mail|news|uucp|proxy|www-data|backup|list|irc"
-sudo -l
-```
-
-
-## Firewall Configuration
-
-If you've already configured your firewall rules according to this guide, you do not need to rewrite them. Refer to the [Basic Firewall Rules (UFW) for Local & Secure Server Setups](https://github.com/VolkanSah/x201-BatConsole/blob/VolkanSah-patch-1/cap-2.md#basic-firewall-rules-ufw-for-local--secure-server-setups) for the recommended setup.
-
-**UFW Basic Setup for Public Servers**
+UFW is a frontend, Ubuntu may use an iptables compatibility layer on top of nftables. Pick one management approach, do not mix raw `iptables` rules with UFW.
 
 ```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-sudo ufw allow 2222/tcp
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
+sudo ufw allow from 192.168.1.0/24 to any port 22 proto tcp comment 'SSH from LAN'
+sudo ufw limit 22/tcp comment 'SSH rate limit'
+sudo ufw allow 80/tcp comment 'HTTP'
+sudo ufw allow 443/tcp comment 'HTTPS'
 sudo ufw enable
+sudo ufw status numbered
 ```
 
-**Advanced iptables rules**
+Replace the subnet and ports with your own and use either the LAN rule or the `limit` rule for SSH, not necessarily both. Web rules allow every reachable network, restrict them on a portable server. Never open database ports, and do not expose database tools just because Apache is reachable.
+
+Undo only rules you added: `sudo ufw delete NUMBER` (numbers shift after each deletion). `sudo ufw disable` stops filtering and keeps rules. Avoid `ufw reset` unless you have a recovery plan.
+
+If you route a database through Tor, reconsider ([chapter 2](cap-2.md#8-optional-tor-hidden-service)).
+
+## Kernel settings (sysctl)
+
+The reviewed file is [`etc/sysctl.conf`](etc/README.md), untested on 26.04 and not meant to be applied wholesale. Install as a drop-in, apply, validate:
+
 ```bash
-# Drop invalid packets
-sudo iptables -A INPUT -m state --state INVALID -j DROP
-
-# Rate limit SSH connections
-sudo iptables -A INPUT -p tcp --dport 2222 -m state --state NEW -m recent --set
-sudo iptables -A INPUT -p tcp --dport 2222 -m state --state NEW -m recent --update --seconds 60 --hitcount 4 -j DROP
-
-# Log dropped packets
-sudo iptables -A INPUT -j LOG --log-prefix "DROPPED: "
+sudo cp etc/sysctl.conf /etc/sysctl.d/99-batconsole.conf
+sudo sysctl --system
+sudo sysctl -a 2>/dev/null | grep -E 'rp_filter|accept_redirects|send_redirects|accept_source_route|log_martians|icmp_echo_ignore|tcp_syncookies'
 ```
 
-**Validation**
+Record the old runtime value of each key before you change it. Undo: delete the drop-in and reboot.
+
+## Shared memory
+
+Optional. In `/etc/fstab`:
+
+```text
+tmpfs /dev/shm tmpfs defaults,noexec,nosuid,nodev 0 0
+```
+
+Prevents running code from shared memory. `noexec` on `/dev/shm` can break some programs (browsers, Selenium, JIT based software), test with your real workload. Apply with `sudo mount -o remount /dev/shm`, undo by removing the line and remounting.
+
+## Users and sudo
+
 ```bash
-sudo ufw status verbose
-sudo iptables -L -n -v
+sudo visudo -c
+sudo -l
+getent group sudo
 ```
 
-## Apache Security
+Give sudo only to people who need it. Remove a user from the group with `sudo deluser USERNAME sudo`. Edit sudoers only with `sudo visudo`.
 
-**Edit /etc/apache2/conf-available/security.conf**
+Lock accounts you do not need:
+
+```bash
+grep -E 'nobody|daemon|bin|sys|sync|games|man|lp|mail|news|uucp|proxy|www-data|backup|list|irc' /etc/passwd
+sudo usermod -L -s /usr/sbin/nologin games
+sudo usermod -L -s /usr/sbin/nologin news
+sudo usermod -L -s /usr/sbin/nologin uucp
+sudo usermod -L -s /usr/sbin/nologin irc
+```
+
+Do not touch `www-data` while Apache runs, and be careful with `mail`, `proxy`, `backup`, `nobody` and `daemon`, services may use them.
+
+## Apache
+
+```bash
+sudo a2enmod headers
+sudo nano /etc/apache2/conf-available/security.conf
+```
+
 ```apache
-# Hide version information
 ServerTokens Prod
 ServerSignature Off
-
-# Basic Security headers
-
 Header always set X-Content-Type-Options nosniff
 Header always set X-Frame-Options DENY
-Header always set X-XSS-Protection "1; mode=block"
-Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
-
-
-# Disable server status
-
 ```
 
-**Enable security configuration**
+Add `Strict-Transport-Security` only when the site really runs on HTTPS, otherwise browsers lock you out of plain HTTP. `X-XSS-Protection` is obsolete. Hide dotfiles and sensitive extensions (allow `/.well-known/` if you use certbot):
+
+```apache
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+<FilesMatch "\.(bak|config|sql|log)$">
+    Require all denied
+</FilesMatch>
+```
+
 ```bash
 sudo a2enconf security
+sudo apache2ctl configtest
 sudo systemctl reload apache2
+curl -I http://127.0.0.1 | grep -E 'Server:|X-'
 ```
 
-**Hide sensitive files**
-```apache
-# Add to .htaccess or apache config
-<Files ~ "^\.">
-    Require all denied
-</Files>
+Keep `/server-status` closed or restricted to localhost. More: [ModSecurity guide](https://github.com/VolkanSah/ModSecurity-Webserver-Protection-Guide), [Security headers](https://github.com/VolkanSah/Security-Headers). Be careful, a WAF needs tuning.
 
-<Files ~ "(\.bak|\.config|\.sql|\.log)$">
-    Require all denied
-</Files>
-```
+## Logging and fail2ban
 
-**Validation**
+Ubuntu logs to the journal, and often to `/var/log` through rsyslog.
+
 ```bash
-curl -I http://127.0.0.1 | grep -E "Server:|X-"
-apache2ctl -t
-```
-##### Advanced security tipps (be carful!)
-- [ModSecurity Webserver Protection Guide](https://github.com/VolkanSah/ModSecurity-Webserver-Protection-Guide)
-- [Security Headers Explained](https://github.com/VolkanSah/Security-Headers)
-
-## Logging and Monitoring
-
-**Configure rsyslog for centralized logging**
-```bash
-# Edit /etc/rsyslog.conf
-*.info;mail.none;authpriv.none;cron.none    /var/log/messages
-authpriv.*                                  /var/log/secure
-mail.*                                      /var/log/maillog
-cron.*                                      /var/log/cron
-*.emerg                                     *
+sudo journalctl -u ssh --since today
+systemctl status rsyslog --no-pager
+cat /etc/logrotate.d/rsyslog
 ```
 
-**Set up logrotate**
+Ubuntu rotates its own logs by default. For fail2ban see [README, section 8](README.md#8-optional-security-tools). A jail for Apache login failures:
+
 ```bash
-# Create /etc/logrotate.d/security
-/var/log/secure {
-    weekly
-    rotate 4
-    compress
-    delaycompress
-    missingok
-    notifempty
-    create 0600 root root
-}
+sudo nano /etc/fail2ban/jail.d/apache-auth.local
 ```
 
-**Basic intrusion detection**
-```bash
-# Install fail2ban
-sudo apt install fail2ban
-
-# Create /etc/fail2ban/jail.local
-[sshd]
-enabled = true
-port = 2222
-filter = sshd
-logpath = /var/log/auth.log
-maxretry = 3
-bantime = 3600
-
+```ini
 [apache-auth]
 enabled = true
-filter = apache-auth
 logpath = /var/log/apache2/error.log
 maxretry = 3
 bantime = 3600
 ```
 
-**Validation**
-```bash
-sudo systemctl status rsyslog
-sudo systemctl status fail2ban
-sudo fail2ban-client status
-tail -f /var/log/auth.log
-```
+If you moved SSH to another port, set `port` in the `[sshd]` jail as well. Validate with `sudo fail2ban-client -t`, restart, check `sudo fail2ban-client status`. Undo: delete the file, restart.
 
-## File System Security
+## File permissions
 
-**Set proper permissions**
-```bash
-# Secure /etc/passwd and /etc/shadow
-sudo chmod 644 /etc/passwd
-sudo chmod 600 /etc/shadow
-
-# Secure SSH keys
-sudo chmod 700 ~/.ssh
-sudo chmod 600 ~/.ssh/authorized_keys
-
-# Secure web directories
-sudo chmod 755 /var/www
-sudo chmod 644 /var/www/html/*
-sudo chown -R www-data:www-data /var/www/html
-```
-
-**Remove unnecessary packages**
-```bash
-sudo apt autoremove
-sudo apt purge telnet ftp rsh-client rsh-redone-client
-```
-
-**Validation**
 ```bash
 ls -la /etc/passwd /etc/shadow
-ls -la ~/.ssh/
-find /var/www -type f -exec ls -la {} \;
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+sudo chown -R www-data:www-data /var/www/html
+sudo find /var/www/html -type d -exec chmod 755 {} +
+sudo find /var/www/html -type f -exec chmod 644 {} +
 ```
 
-## Network Security
+Ubuntu already sets `/etc/passwd` to 644 and `/etc/shadow` to 640, do not tighten further without a reason. Do not put `.env` files or other secrets inside the web root.
 
-**Disable unused services**
+## Packages and services
+
 ```bash
-sudo systemctl disable cups
-sudo systemctl disable avahi-daemon
-sudo systemctl disable bluetooth
-sudo systemctl stop cups
-sudo systemctl stop avahi-daemon
-sudo systemctl stop bluetooth
+sudo apt autoremove
+sudo apt purge telnet ftp rsh-client
+sudo systemctl disable --now cups avahi-daemon bluetooth
+sudo ss -tulpn
+systemctl --type=service --state=running
 ```
 
-**Check listening ports**
+Snap: see [README, section 5](README.md#5-install-a-browser) for removing and blocking snapd.
+
+The `disable` line reports errors for services that are not installed, that is fine. Check afterwards that nothing you need is gone.
+
+## Manual verification
+
+* `PermitRootLogin yes` in the effective SSH config, or password login you did not intend: fix it.
+* `Status: inactive` for UFW with no other firewall: fix it.
+* Full version strings in the Apache `Server:` header: fix it.
+* Daemon accounts with login shells: lock them.
+* IP forwarding enabled without purpose: check `sysctl net.ipv4.ip_forward`.
+* Logs that never rotate: check logrotate.
+
+Final check:
+
 ```bash
-sudo netstat -tulpn | grep LISTEN
-sudo ss -tulpn | grep LISTEN
-```
-
-**Validation**
-```bash
-sudo systemctl list-units --type=service --state=running
-nmap -sS -O localhost
-```
-
-## Manual Verification Points
-
-Open your SSH config. If you find `PermitRootLogin yes`, you failed.
-
-Check your firewall. If you see `Status: inactive`, you failed.
-
-Review your Apache headers. If you see full version information, you failed.
-
-Examine your user accounts. If daemon users have login shells, you failed.
-
-Check your kernel parameters. If IP forwarding is enabled without purpose, you failed.
-
-Review your log files. If they are not being rotated, you failed.
-
-**Final validation command**
-```bash
-# Run this comprehensive check
-echo "=== SSH Config ==="
-grep -E "^(PermitRootLogin|PasswordAuthentication|Port)" /etc/ssh/sshd_config
-
-echo "=== Firewall Status ==="
+sudo sshd -T | grep -E '^(port|permitrootlogin|passwordauthentication) '
 sudo ufw status
-
-echo "=== Listening Services ==="
-sudo ss -tulpn | grep LISTEN
-
-echo "=== Failed Login Attempts ==="
-sudo grep "Failed password" /var/log/auth.log | tail -5
-
-echo "=== System Updates ==="
+sudo ss -tulpn
+sudo journalctl -u ssh --since "7 days ago" | grep -i failed | tail -5
 apt list --upgradable
 ```
 
---- 
-## 🏁 You made it!
+## Backups and recovery
 
-Thanks for surviving this beautifully chaotic tutorial.  
-If you learned something, laughed once, or just feel 2% smarter — drop a ⭐.
+Before configuration changes save the original file with restricted permissions, note what you changed and know how to restore it. Test backups by restoring to a safe location. For PostgreSQL and Forgejo use a consistent, documented backup method, do not copy live database files at random.
 
-If you’re planning to fork it, test it, break it — even better.
-
-Remember:  
-**You are not secure. You are just less vulnerable than yesterday.**
-
-
-
-## 🤖 Special thanks
-
-Big shoutout to all the AIs who helped debug, sort data, and keep me (mostly) sane during this ride —  
-even when they occasionally dumped more output than the poor server could handle.  
-Still, without you: this repo would be half the madness it is now. Respect.
-
-
-
-## ☕ Wanna say thanks?
-
-If you ever get rich:  
-Three coffees would be cool.  
-If not — respect. We're in the same Batboat.
-
-
-
-### 📚 Chapters
-- [Cap-1: HomeBase](README.md.md)  
-- [Cap-2: x201 – Web Server & Database Setup](cap-2.md)  
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)  
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)  
-- [Cap-5: Server Hardening](cap-5.5md)  
-- [Why Ubuntu and not Debian?](why-ubuntu.md)  
-- [Why Apache and not NGINX?](why-apache.md)
-
-**Volkan S. Kücükbudak**
-
+[Back to README](README.md) | [Chapter 4](cap-4.md) | [Why Ubuntu](why-ubuntu.md)

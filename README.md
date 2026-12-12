@@ -1,236 +1,347 @@
-# x201 – BatConsole Setup & Tuning Guide
+# BatConsole
 
-### What to do with an old Lenovo X201?
+Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
-**Turn it into a full-featured, hardened development and AI-ready home server with WIFI— all for less than $50.**
+Our reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
 
--> **Or just a cool server guide for your $20,000 beast.**
+![ThinkPad X201](assets/x201-cover.jpg)
 
-This isn’t some minimalistic “just get it running” script — this is the full deal:  
-A fully tuned server setup built for real-world devs, sysadmins, privacy nerds, and AI explorers.
+A star is appreciated if this project helps you.
 
-What’s included:
-- ⚙️ Full development stack (Apache, PHP, Python, and more)  
-- 🛡️ Security hardening (firewall, headers, sysctl, mod_security, fail2ban)  
-- 🤖 AI compatibility (for local models and LLM workflows)  
-- 📡 Wi-Fi-ready for mobile or indoor deployments  
-- 🧪 Testing tools & practical use cases  
-- ☕ And much more... you’ll need time — and a lot of coffee.
+## Contents
 
-> This repo uses the legendary X201 M520 i5 (8GB Samsung RAM + a $20 Sandisk SSD Plus)  
-> with original hardware and Nano Plastic Cooling paste. The results are incredible —  
-> it even blows AI minds, because real-world speeds don’t match training data assumptions.  
->  
-> If it runs *smoothly* on this 2010 laptop, it'll **crush it** on any modern machine.
+1. [Install Ubuntu Server](#1-install-ubuntu-server)
+2. [Connect to WiFi](#2-connect-to-wifi)
+3. [Update and install tools](#3-update-and-install-tools)
+4. [Install the optional desktop](#4-install-the-optional-desktop)
+5. [Install a browser](#5-install-a-browser)
+6. [Keyboard troubleshooting](#6-keyboard-troubleshooting)
+7. [Basic security](#7-basic-security)
+8. [Optional security tools](#8-optional-security-tools)
+9. [Optional power and hardware tools](#9-optional-power-and-hardware-tools)
+10. [Next chapters](#10-next-chapters)
 
-> TL;DR: **Old laptop? Spare desktop? Forgotten NUC?**  
-> This guide turns it into a reliable, secure, and powerful machine — no cloud required, no corporate fluff.
+⚠️ The desktop and keyboard fix were tested on our X201. The other commands need testing on the current installation. Read commands and replace example values before running them. Keep backups and local console access when changing networking, SSH or firewall settings.
 
----
+## 1. Install Ubuntu Server
 
-### 🔍 Extra Docs Included
+1. Back up existing data and verify the backup. Installation can erase the selected disk.
+2. Download [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server), verify the image and write it to a USB drive.
+3. Boot from USB. On many ThinkPads, use **F12** for the boot menu.
+4. Follow the text based installer. Select your language, keyboard and network if available.
+5. Select the correct disk and review the storage summary before confirming. For portable devices with sensitive data, consider disk encryption.
+6. Create your user. Select OpenSSH Server if offered and you want remote access.
+7. Complete installation, remove the USB drive and reboot.
 
-Prefer Debian? No problem — the setup is almost identical.  
-Curious about the software stack choices?
+No internet during installation? Continue offline if the installer allows it. You will need a connection to download updates and additional packages afterward. Missing WiFi firmware may require temporary Ethernet, USB tethering or packages transferred from another computer.
 
-- 👉 [`why-ubuntu.md`](why-ubuntu.md) – Why this project chose Ubuntu over Debian  
-- 👉 [`why-apache.md`](why-apache.md) – Why Apache is still the king for dynamic applications
+## 2. Connect to WiFi
 
+A home router and a phone hotspot are both WiFi networks. Use the network name and password for whichever is available. Older WiFi cards may require a 2.4 GHz hotspot and a compatible security mode.
 
-
-
-
-
-
-
-# Table of Contents
-
-- [1. System Optimization & Cooling](#️-1-system-optimization--cooling)
-  - [TLP for Battery & CPU Optimization](#tlp-for-battery--cpu-optimization)
-  - [Set CPU Governor](#set-cpu-governor)
-    - [Recommended (Permanent)](#recommended-permanent)
-  - [Monitor Temperatures](#monitor-temperatures)
-    - [Display CPU Frequency](#display-cpu-frequency)
-- [ 2. BIOS Tuning](#-2-bios-tuning)
-- [3. Fan & Stress Testing (optional)](#3-fan--stress-testing-optional)
-- [4. Wi-Fi Setup for Server Mode (2 options)](#-4-wi-fi-setup-for-server-mode-2-options)
-  - [WPA Configuration](#wpa-configuration)
-  - [Netplan Configuration](#netplan-configuration)
-    - [Set Permissions & Apply](#-set-permissions--apply)
-  - [Test Wi-Fi](#test-wi-fi)
-- [5. Basic Protection & Security](#-5-basic-protection--security)
-  - [Harden the System](#harden-the-system)
-  - [ClamAV (Antivirus)](#clamav-antivirus)
-  - [chkrootkit (Rootkit Detection)](#chkrootkit-rootkit-detection)
-  - [rkhunter (Advanced Rootkit Detection)](#rkhunter-advanced-rootkit-detection)
-  - [fail2ban (Brute-Force Protection)](#fail2ban-brute-force-protection)
-    - [Example SSH Protection](#example-ssh-protection)
-    - [Apply Config](#apply-config)
-- [Final Step](#-final-step)
-- [Cap-2: Web Server & Database Setup](cap-2.md)
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
-- [Support Note & Human Sanity Disclaimer™](#-support-note--human-sanity-disclaimer)
-- [Support](#support)
-- [License](#license)
-
-
-Let us start: First you must learn some basics
-
-## ⚙️ 1. System Optimization & Cooling
-
-### TLP for Battery & CPU Optimization
+Find the interface name first:
 
 ```bash
-sudo apt install tlp tlp-rdw
-sudo systemctl enable tlp --now
+ip -br link
+command -v nmcli || true
 ```
 
-###  Set CPU Governor
+### Option A: NetworkManager
+
+Use this if NetworkManager is installed and manages your WiFi interface:
 
 ```bash
-sudo apt install cpufrequtils
-echo 'GOVERNOR="powersave"' | sudo tee /etc/default/cpufrequtils
-sudo systemctl restart cpufrequtils
+nmcli device status
+nmcli device wifi list
+nmcli --ask device wifi connect 'YOUR_NETWORK_NAME' ifname YOUR_WIFI_INTERFACE
 ```
 
-####  Recommended (Permanent)
+The password is requested interactively. Replace the interface with the real name, for example `wlp3s0`.
+
+To disconnect or forget it later:
 
 ```bash
-echo 'GOVERNOR="conservative"' | sudo tee /etc/default/cpufrequtils
-sudo systemctl restart cpufrequtils
+nmcli connection show
+nmcli connection down 'YOUR_CONNECTION_NAME'
+nmcli connection delete 'YOUR_CONNECTION_NAME'
 ```
 
-###  Monitor Temperatures
+### Option B: Netplan
+
+A fresh server may not have NetworkManager. Check existing configuration first:
 
 ```bash
-sudo apt install lm-sensors
-sudo sensors-detect
-watch -n 1 "sensors && cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"
+ls -l /etc/netplan/
+sudo netplan get
 ```
 
-####  Display CPU Frequency
+⚠️ The output may contain passwords. Do not publish it. Netplan combines files; do not create a conflicting definition for an interface already configured elsewhere. Back up any existing file before editing.
+
+If the WiFi interface is not already configured, create a file:
 
 ```bash
-watch -n 1 "grep 'MHz' /proc/cpuinfo"
+sudo nano /etc/netplan/90-batconsole-wifi.yaml
 ```
 
-
-
-## 🧬 2. BIOS Tuning
-
-* ✅ Enable **Hyper-Threading**
-* ❌ Disable **Intel Turbo Boost** (if overheating)
-* 🔧 Set fan control to **Performance** (if available)
-
-
-
-##  3. Fan & Stress Testing (optional)
-
-```bash
-sudo apt install fancontrol stress s-tui
-```
-
-
-## 📶 4. Wi-Fi Setup for Server Mode (2 options)
-
-###  WPA Configuration (`/etc/wpa_supplicant/wpa_supplicant.conf`)
-
-```conf
-ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev
-update_config=1
-country=DE
-
-network={
-    ssid="YourNetworkName"
-    psk="YourPassword"
-    key_mgmt=WPA-PSK
-}
-```
-
-###  Netplan Configuration (`/etc/netplan/01-netcfg.yaml`)
+Replace the interface, network name and password:
 
 ```yaml
 network:
   version: 2
   renderer: networkd
   wifis:
-    wlp2s0:
+    wlp3s0:
       dhcp4: true
       access-points:
-        "YourNetworkName":
-          password: "YourPassword"
+        "YOUR_NETWORK_NAME":
+          password: "YOUR_WIFI_PASSWORD"
 ```
 
-#### 🔒 Set Permissions & Apply
+Keep the indentation. Values containing special characters may need YAML escaping. The password is stored in the file.
 
 ```bash
-sudo chmod 600 /etc/netplan/01-netcfg.yaml
-sudo netplan apply
+sudo chmod 600 /etc/netplan/90-batconsole-wifi.yaml
+sudo netplan try
 ```
 
-### Test Wi-Fi
+Confirm only after testing connectivity. `netplan try` attempts to roll back an unconfirmed change, but keep local console access. To undo a new file you created for this guide, remove that file and run `sudo netplan try` again. Restore your backup if you edited an existing file.
+
+### Test the connection
 
 ```bash
-iw dev wlp2s0 link                # Connection status
-ip route | grep default           # Active interface
-ping -I wlp2s0 8.8.8.8            # Ping test via Wi-Fi
+ip route
+ping -c 3 1.1.1.1
+getent hosts ubuntu.com
 ```
 
-
-
-## 🔒 5. Basic Protection & Security
-
-###  Harden the System
-#### Basics
+## 3. Update and install tools
 
 ```bash
-# Disable Dash as /bin/sh (for compatibility)
-sudo dpkg-reconfigure dash
-# Choose “No” when asked for default system shell
-
-# Disable AppArmor (if not needed)
-sudo systemctl stop apparmor
-sudo systemctl disable apparmor
-sudo apt purge apparmor apparmor-utils -y
+sudo apt update
+sudo apt upgrade
+sudo apt install git openssh-client rsync htop ncdu curl wget unzip
 ```
 
-
-### ClamAV (Antivirus)
+Optional SSH server for remote access:
 
 ```bash
-sudo apt install clamav clamav-daemon -y
-sudo systemctl enable clamav-freshclam --now
-sudo freshclam
+sudo apt install openssh-server
+sudo systemctl status ssh --no-pager
 ```
 
-###  chkrootkit (Rootkit Detection)
+To remove it later, ensure local access first, then run `sudo apt remove openssh-server`. Remove other optional packages by name after reviewing the proposed changes.
+
+## 4. Install the optional desktop
+
+This setup starts XFCE manually. No graphical login is required.
 
 ```bash
-sudo apt install chkrootkit -y
+sudo apt install --no-install-recommends \
+  xorg xinit xfce4 xfce4-terminal thunar mousepad \
+  network-manager network-manager-gnome policykit-1-gnome
+```
+
+Installing NetworkManager does not automatically transfer every existing network interface to it. Check which backend manages an interface before changing networking over SSH.
+
+As your normal user, check for an existing session file:
+
+```bash
+ls -la ~/.xinitrc
+```
+
+If it does not exist, create it:
+
+```bash
+printf '%s\n' 'exec startxfce4' > ~/.xinitrc
+```
+
+If it exists, inspect and back it up before editing. Log in on the ThinkPad's local console and run:
+
+```bash
+startx
+```
+
+Log out of XFCE to return to the console. To undo the session file, remove it only if you created it for this setup, or restore your previous version. Do not remove NetworkManager while it is your only working network backend.
+
+## 5. Install a browser
+
+Optional. Needed for the desktop, for web UIs such as Forgejo and for [Selenium](cap-2.md#6-selenium-and-webdriver). On a headless server you can skip it and use headless mode.
+
+| Goal | Choice |
+|------|--------|
+| Daily browsing in XFCE | Firefox from Mozilla's apt repository |
+| Selenium and WebDriver | Chrome for Testing via Selenium Manager (nothing to install), or Firefox plus geckodriver |
+| Snap is fine for you | `sudo snap install firefox` or `sudo snap install chromium` |
+
+### Why not snap
+
+Ubuntu ships Firefox and Chromium only as snaps. The `firefox` and `chromium-browser` deb packages are small wrappers that install the snap. On an old laptop that hurts:
+
+* Snaps are compressed images mounted at runtime. Cold starts are slow on old CPUs and disks.
+* They cost extra disk and RAM, add loop devices to `lsblk` and `df`, and refresh themselves in the background.
+* Confinement hides parts of the filesystem from the app. Outside tools such as geckodriver can hang or fail, see [Selenium](cap-2.md#6-selenium-and-webdriver).
+* A second package system next to apt to update, audit and back up.
+
+Check what you have:
+
+```bash
+snap list
+```
+
+### Remove the Firefox snap
+
+```bash
+sudo snap remove --purge firefox
+sudo apt remove firefox
+snap list
+```
+
+The second line only matters if the wrapper package is installed. Your profile (bookmarks, passwords) lives in `~/snap/firefox`, copy it first if you need it. `--purge` skips the automatic snapshot that snap otherwise keeps. Existing snapshots stay: list them with `sudo snap saved`, delete one with `sudo snap forget SET_ID`.
+
+### Firefox without snap
+
+Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). tested on 26.04.1 LTS
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O- | sudo tee /etc/apt/keyrings/packages.mozilla.org.asc > /dev/null
+gpg -n -q --import --import-options import-show /etc/apt/keyrings/packages.mozilla.org.asc
+```
+
+Compare the fingerprint with the one on Mozilla's page. Stop if it differs. Then:
+
+```bash
+echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" | sudo tee /etc/apt/sources.list.d/mozilla.list > /dev/null
+printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' | sudo tee /etc/apt/preferences.d/mozilla > /dev/null
+sudo apt update
+apt policy firefox
+sudo apt install firefox
+```
+
+`apt policy firefox` must show `packages.mozilla.org` as the candidate, not Ubuntu's wrapper. Without the pin, apt may install the snap wrapper again. Check afterwards with `snap list` and `firefox --version`.
+
+Undo: `sudo apt remove firefox`, then delete `/etc/apt/sources.list.d/mozilla.list`, `/etc/apt/preferences.d/mozilla` and `/etc/apt/keyrings/packages.mozilla.org.asc`.
+
+### Chromium and Chrome
+
+Ubuntu has no deb Chromium. Two ways:
+
+* **Selenium Manager (best for automation).** Nothing to install: on first run Selenium downloads Chrome for Testing and the matching chromedriver into `~/.cache/selenium`. It is not a system browser and has no menu entry. See [Selenium](cap-2.md#6-selenium-and-webdriver).
+* **Snap.** `sudo snap install chromium`. Works, with the snap downsides above.
+
+### Remove snapd completely (optional)
+
+Only if you need no snap at all.
+
+```bash
+snap list
+sudo snap remove --purge NAME
+sudo apt purge snapd
+rm -rf ~/snap
+```
+
+Repeat the second line for every snap except `snapd` first. Read apt's removal list before confirming: Firefox and Chromium wrappers may go, that is expected. Abort if it wants to remove more than that.
+
+Block it from coming back:
+
+```bash
+printf 'Package: snapd\nPin: release a=*\nPin-Priority: -10\n' | sudo tee /etc/apt/preferences.d/nosnap.pref > /dev/null
+sudo apt update
+```
+
+Afterwards `sudo apt install firefox` from Ubuntu's archive no longer works, use Mozilla's repository above. Undo: delete `nosnap.pref`, run `sudo apt update` and `sudo apt install snapd`.
+
+## 6. Keyboard troubleshooting
+
+The system language, console keymap and active XFCE layout can differ. On our X201, the system was configured for German but XFCE listed both `de` and `us`, and `Alt Gr` + `Q` did not produce `@`.
+
+The tested fix was to open **Settings > Keyboard > Layout**, apply German, remove the English layout, then restart. Afterward `Alt Gr` + `Q` worked. If you need both layouts, keep them and check which is active and how they are switched.
+
+To inspect the active X11 layout from an XFCE terminal:
+
+```bash
+setxkbmap -query
+```
+
+The system setting can be inspected from SSH with `localectl status` and `cat /etc/default/keyboard`. The active XFCE layout may differ.
+
+## 7. Basic security
+
+Keep the system updated, use strong credentials, back up your data and check which services listen on the network:
+
+```bash
+sudo ss -tulpn
+systemctl --failed
+sudo ufw status verbose
+```
+
+Keep AppArmor enabled unless you have a specific reason and understand the consequences. For Bash specific scripts, prefer a Bash shebang over changing `/bin/sh` globally. The 2025 guide disabled both; neither is required for the base setup. See [Chapter 5](cap-5.md) before making broader changes.
+
+### Optional: firewall
+
+⚠️ Firewall changes can disconnect SSH. Keep local console access and the current SSH session open. Check the actual SSH port with `sudo ss -tlnp`. This example assumes TCP port 22:
+
+```bash
+sudo apt install ufw
+sudo ufw allow 22/tcp comment 'SSH'
+sudo ufw enable
+sudo ufw status numbered
+```
+
+Test a **second** SSH login before closing the first. This rule allows SSH from any network that can reach the machine; restrict it where practical. Do not open database ports by default.
+
+To stop UFW filtering, run `sudo ufw disable`. Rules remain saved. To remove an added rule, inspect `sudo ufw status numbered` and use `sudo ufw delete NUMBER`; numbers change after each deletion. UFW and direct iptables rules require care when combined: see [Chapter 5](cap-5.md).
+
+## 8. Optional security tools
+
+These tools are optional and their exact Ubuntu 26.04 setup still needs testing. They can produce false positives; a clean result is not proof that a system is uncompromised.
+
+### ClamAV
+
+```bash
+sudo apt install clamav clamav-daemon
+sudo systemctl status clamav-freshclam --no-pager
+```
+
+The freshclam service updates signatures. Do not run `sudo freshclam` simultaneously with a running freshclam service. Check update status before scanning. ClamAV consumes additional memory, particularly with the daemon.
+
+### chkrootkit
+
+```bash
+sudo apt install chkrootkit
 sudo chkrootkit
 ```
 
-###  rkhunter (Advanced Rootkit Detection)
+### rkhunter
 
 ```bash
-sudo apt install rkhunter -y
+sudo apt install rkhunter
 sudo rkhunter --update
-sudo rkhunter --propupd
 sudo rkhunter --check
 ```
 
-###  fail2ban (Brute-Force Protection)
+Review update errors and scan warnings. `sudo rkhunter --propupd` updates the trusted file baseline; use it only after checking that the system state is trustworthy, not to silence warnings.
+
+### fail2ban
 
 ```bash
-sudo apt install fail2ban -y
-sudo cp /etc/fail2ban/jail.conf /etc/fail2ban/jail.local
+sudo apt install fail2ban
+sudo systemctl status fail2ban --no-pager
+sudo fail2ban-client status
 ```
 
-#### Example SSH Protection (`/etc/fail2ban/jail.local`):
+For SSH protection, check the actual SSH port and log source first:
+
+```bash
+sudo ss -tlnp | grep ssh
+sudo ls -l /var/log/auth.log
+```
+
+If `/var/log/auth.log` exists and receives SSH authentication events, create a small local jail:
+
+```bash
+sudo nano /etc/fail2ban/jail.d/sshd.local
+```
 
 ```ini
 [sshd]
@@ -243,89 +354,60 @@ bantime = 3600
 findtime = 600
 ```
 
-#### Apply Config
+`port = ssh` refers to the standard SSH service port. If SSH uses a different port, replace it with the actual port. If the system uses the journal instead of `/var/log/auth.log`, use `backend = systemd` in the jail and omit `logpath`; check that the journal contains SSH authentication events first.
+
+Validate and start the jail:
 
 ```bash
+sudo fail2ban-client -t
 sudo systemctl restart fail2ban
+sudo fail2ban-client status sshd
 ```
 
-**more hardening in  [capter-5](cap-5.md)**
+Keep local console access and a working session. Test carefully from a separate client to avoid locking yourself out. To undo it, remove only the `sshd.local` file created above, restart fail2ban and inspect `sudo fail2ban-client status`. To stop fail2ban, use `sudo systemctl disable --now fail2ban`.
 
+Remove any of these tools with `sudo apt remove` and the exact package names after reviewing the changes. Remove only configuration files you created and no longer need.
 
-
-## 🎉 Final Step
-
-Your X201 is now basic optimized and basic secured. Reboot the system to apply all changes and go to second Chapter
+## 9. Optional power and hardware tools
 
 ```bash
-sudo reboot
+sudo apt install lm-sensors
+sensors
 ```
 
+TLP can help with laptop power management. Check existing power management before installing it, and do not run two power managers:
 
+```bash
+sudo apt install tlp tlp-rdw
+sudo systemctl enable --now tlp
+```
 
-### Chapters
+CPU governor: check the active driver and governor before changing anything. The `conservative` governor may suit a mostly idle machine if the driver offers it.
 
-- [Cap-2: x201 – Web Server & Database Setup](cap-2.md) <- next step?
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
+```bash
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors
+```
 
+BIOS (X201): keep **Hyper-Threading** on, switch **Intel Turbo Boost** off if the machine overheats, set fan control to **Performance** if available.
 
+Stress and fan tools (optional): `sudo apt install fancontrol stress s-tui`. Diagnostics, temperature checks and rollback guidance are in [Chapter 3](cap-3.md).
 
+## 10. Next chapters
 
----
+* [Chapter 2: development stack, databases, Python, Selenium](cap-2.md)
+* [Forgejo: local Git server](forgejo.md)
+* [Chapter 3: hardware checks and tests](cap-3.md)
+* [Chapter 4: security audit](cap-4.md)
+* [Chapter 5: server hardening](cap-5.md)
+* [Why Ubuntu?](why-ubuntu.md)
+* [Why Apache?](why-apache.md)
 
-## 🤖 Support Note & Human Sanity Disclaimer™
-
-This project was born not just from curiosity, but mostly because I was too lazy to remember every damn package and config flag.  
-So I asked some AI buddies – ChatGPT, DeepSeek, and a few others. They tried hard... but mostly just repeated the same sanitized tech-manual fluff.  
-In the end, it always takes a stubborn human with a **Thank Pad** (yes, *ThinkPad*) to fix the chaos and make things actually work™.
-
-This whole setup was handcrafted with caffeine, rage against broken tutorials, deep system logs, and a little help from not-so-evil AI.
-
-✨ **AI isn’t evil. But humans can be.** Let’s use the machine to build, not to break.
-
-⭐ If this project helped you, drop a star.  
-🥖 If you’re rich: sponsor me.  
-🫡 If you’re broke too: respect – now go fix your own ThankPad™.
-
-
-## Support
-
-If this helped you:
-
-* ⭐ the repo  
-* Share it  
-* Visit [Volkan Sah](https://github.com/volkansah)  
-* [Support via GitHub Sponsors](https://github.com/sponsors/volkansah)
-
----
+The kernel settings in [`etc/`](etc/README.md) are untested. Do not apply them wholesale.
 
 ## License
 
-🦇 **BatLicense (DBAD Edition) v1.0**  
-> A hybrid license for ethical hackers, builders, and responsible humans. [LICENSE](LICENSE)
+See [LICENSE](LICENSE). The existing custom license and its placeholders still need review.
 
-### 📜 Core Terms  
-This project is licensed under the [Don't Be a Dick Public License](https://github.com/philsturgeon/dbad),  
-with the following **additional conditions**:
-
-- Don't be a dick.  
-- Respect open-source contributions.  
-- Don’t steal, resell, or wrap this in shady business practices.  
-- If you fork, contribute back. If you fix, share it.  
-- And most importantly: **Be Batman**.
-
----
-
-### ⚡ Credits
-
-- **Mr. Chess aka Volkan Sah** // also known as **Batman** 🦇  
-- **Markdown files powered by:**  
-  - Batman’s caffeine, rage, and grind  
-  - His bro **ChatGPT** (*Wizard-mode engaged*)  
-  - Sparring partners: **Claude AI**, **Gemini**, and **DeepSeek**  
-    > *Thanks for inspiring cross-platform chaos and code sanity.*
-
+[Next: development stack](cap-2.md) | [Forgejo](forgejo.md) | [All chapters](#10-next-chapters)
