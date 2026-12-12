@@ -239,7 +239,41 @@ sudo systemctl status fail2ban --no-pager
 sudo fail2ban-client status
 ```
 
-For SSH protection, first check the actual SSH port and whether authentication logs are available through the journal or a file. Use a small local jail configuration instead of copying all of `jail.conf`. Test from a second client and keep console access to avoid locking yourself out. The exact jail recipe must be tested on this installation; see [Chapter 5](cap-5.md#optional-fail2ban).
+For SSH protection, check the actual SSH port and log source first:
+
+```bash
+sudo ss -tlnp | grep ssh
+sudo ls -l /var/log/auth.log
+```
+
+If `/var/log/auth.log` exists and receives SSH authentication events, create a small local jail:
+
+```bash
+sudo nano /etc/fail2ban/jail.d/sshd.local
+```
+
+```ini
+[sshd]
+enabled = true
+port = ssh
+filter = sshd
+logpath = /var/log/auth.log
+maxretry = 3
+bantime = 3600
+findtime = 600
+```
+
+`port = ssh` refers to the standard SSH service port. If SSH uses a different port, replace it with the actual port. If the system uses the journal instead of `/var/log/auth.log`, use `backend = systemd` in the jail and omit `logpath`; check that the journal contains SSH authentication events first.
+
+Validate and start the jail:
+
+```bash
+sudo fail2ban-client -t
+sudo systemctl restart fail2ban
+sudo fail2ban-client status sshd
+```
+
+Keep local console access and a working session. Test carefully from a separate client to avoid locking yourself out. This jail still needs testing on our Ubuntu 26.04 installation. To undo it, remove only the `sshd.local` file created above, restart fail2ban and inspect `sudo fail2ban-client status`. See [Chapter 5](cap-5.md#optional-fail2ban).
 
 To stop fail2ban, use `sudo systemctl disable --now fail2ban`. Remove any of these tools with `sudo apt remove` and the exact package names after reviewing the changes. Remove only configuration files you created and no longer need.
 
