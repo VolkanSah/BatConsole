@@ -1,9 +1,10 @@
-# BatConsole
-updated for 2027+ - tested, works well on some old Thinkpad 😃
+# BatConsole (2027)
+Perfect Server - Ubuntu 26.04 LTS
+
 
 Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
-Our reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
+Our reference machine is a ThinkPad X201 with 8 GB RAM and an 512 GB SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
 
 A star is appreciated if this project helps you.
 
