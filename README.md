@@ -1,73 +1,51 @@
 # BatConsole
 
-A practical guide to giving old computers a useful second life. Start with Ubuntu Server, add a desktop only when you want one, and choose the services that fit your work.
+Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
-The reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. Other computers can follow the same guide, but firmware, network devices, graphics and performance vary. Ubuntu Server 26.04 LTS amd64 is the target. Check whether your processor supports 64 bit before installing.
+Our reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
 
-This is a guide, not an automatic installer. Read each command and replace example values before running it. Sections labelled optional are not required for the base system. A rollback is included wherever we change persistent configuration.
-
-**Status:** This edition is being prepared for hands on testing. Commands and packages must be verified on the target installation before the guide is advertised as tested. A successful result on one machine does not guarantee the same result on another.
-
-If this project helps you, a GitHub star is appreciated. ⭐
+A star is appreciated if this project helps you. ⭐
 
 ## Contents
 
-1. [Prepare the machine](#1-prepare-the-machine)
-2. [Install Ubuntu Server](#2-install-ubuntu-server)
-3. [Connect to WiFi](#3-connect-to-wifi)
-4. [Update and install basic tools](#4-update-and-install-basic-tools)
-5. [Basic security](#5-basic-security)
-6. [Optional desktop](#6-optional-desktop)
-7. [Next chapters](#7-next-chapters)
+1. [Install Ubuntu Server](#1-install-ubuntu-server)
+2. [Connect to WiFi](#2-connect-to-wifi)
+3. [Update and install tools](#3-update-and-install-tools)
+4. [Install the optional desktop](#4-install-the-optional-desktop)
+5. [Keyboard troubleshooting](#5-keyboard-troubleshooting)
+6. [Basic security](#6-basic-security)
+7. [Optional security tools](#7-optional-security-tools)
+8. [Optional power and hardware tools](#8-optional-power-and-hardware-tools)
+9. [Next chapters](#9-next-chapters)
 
-## 1. Prepare the machine
+⚠️ The desktop and keyboard fix were tested on our X201. The other commands need testing on the current installation. Read commands and replace example values before running them. Keep backups and local console access when changing networking, SSH or firewall settings.
 
-Back up anything you want to keep before partitioning. Test that the backup can be read on another device. Installation can erase the selected disk.
+## 1. Install Ubuntu Server
 
-Download the Ubuntu Server 26.04 LTS amd64 image from [Ubuntu](https://ubuntu.com/download/server). Verify the download using Ubuntu's published checksums and signature, then write it to a USB drive with your preferred imaging tool. Boot the target device from USB, commonly using F12 on a ThinkPad.
+1. Back up existing data and verify the backup. Installation can erase the selected disk.
+2. Download [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server), verify the image and write it to a USB drive.
+3. Boot from USB. On many ThinkPads, use **F12** for the boot menu.
+4. Follow the text based installer. Select your language, keyboard and network if available.
+5. Select the correct disk and review the storage summary before confirming. For portable devices with sensitive data, consider disk encryption.
+6. Create your user. Select OpenSSH Server if offered and you want remote access.
+7. Complete installation, remove the USB drive and reboot.
 
-A wired connection makes installation easier but is not mandatory. You can install from the USB image without internet if the installer accepts your hardware. Updates and extra packages require a working network and a reachable Ubuntu package mirror. Firmware missing from the image may prevent WiFi from working until you obtain it separately.
+No internet during installation? Continue offline if the installer allows it. You will need a connection to download updates and additional packages afterward. Missing WiFi firmware may require temporary Ethernet, USB tethering or packages transferred from another computer.
 
-## 2. Install Ubuntu Server
+## 2. Connect to WiFi
 
-1. Choose language and keyboard layout.
-2. Configure networking if the installer detects an interface. If WiFi is available, select your home network or your phone hotspot. Otherwise continue without networking if the installer allows it and use the next section afterward.
-3. Choose storage carefully. Review the disk and partition summary before confirming destructive changes.
-4. For a portable device containing private or customer data, consider disk encryption in the storage setup. Record the recovery information safely and test your unlock procedure. Encryption does not replace backups and does not protect an already unlocked system.
-5. Create your normal user. Install OpenSSH Server when offered if you intend to connect remotely. It may require a network connection depending on the installation media and available packages.
-6. Finish installation, remove the USB drive when asked and reboot.
+A home router and a phone hotspot are both WiFi networks. Use the network name and password for whichever is available. Older WiFi cards may require a 2.4 GHz hotspot and a compatible security mode.
 
-If OpenSSH was not installed, install it after networking works:
-
-```bash
-sudo apt update
-sudo apt install openssh-server
-sudo systemctl status ssh
-```
-
-To remove it later, first ensure you have local console access:
-
-```bash
-sudo apt remove openssh-server
-```
-
-## 3. Connect to WiFi
-
-A home router and a phone hotspot are both WiFi access points. Use either network's name and password in one of the methods below. On a phone, enable the hotspot first. Older WiFi cards may only support 2.4 GHz and may not support WPA3. If necessary, select 2.4 GHz and a compatible security mode on the phone, if available. Change the phone back afterward if you adjusted it.
-
-Find the interface and check what manages it:
+Find the interface name first:
 
 ```bash
 ip -br link
 command -v nmcli || true
-sudo netplan status
 ```
 
-Your interface might be named `wlp3s0`, not the name in the examples. Do not paste WiFi passwords or secret configuration into public issues.
+### Option A: NetworkManager
 
-### Method A: NetworkManager, if already installed
-
-Use this method if `nmcli` is present and NetworkManager manages your WiFi interface. A fresh server installation may not have it, so use Method B or temporary Ethernet if necessary.
+Use this if NetworkManager is installed and manages your WiFi interface:
 
 ```bash
 nmcli device status
@@ -75,43 +53,34 @@ nmcli device wifi list
 nmcli --ask device wifi connect 'YOUR_NETWORK_NAME' ifname YOUR_WIFI_INTERFACE
 ```
 
-The interactive prompt avoids placing the password in your shell history. Verify:
+The password is requested interactively. Replace the interface with the real name, for example `wlp3s0`.
 
-```bash
-nmcli device status
-ip route
-ping -c 3 1.1.1.1
-getent hosts ubuntu.com
-```
-
-To disconnect or remove a saved connection later, inspect the actual connection name first:
+To disconnect or forget it later:
 
 ```bash
 nmcli connection show
 nmcli connection down 'YOUR_CONNECTION_NAME'
-# To forget the saved connection as well:
 nmcli connection delete 'YOUR_CONNECTION_NAME'
 ```
 
-### Method B: Netplan on a server without NetworkManager
+### Option B: Netplan
 
-Use this when the server already has Netplan and `systemd-networkd`, and the WiFi device and its firmware are available. Check existing files before changing anything:
+A fresh server may not have NetworkManager. Check existing configuration first:
 
 ```bash
 ls -l /etc/netplan/
 sudo netplan get
-systemctl status systemd-networkd --no-pager
 ```
 
-Do not publish the output of `netplan get`: it can contain passwords. Netplan combines its YAML files. Check for existing definitions of the same interface and avoid conflicting configurations. Back up any existing file before modifying it. If a file is generated by cloud init, understand its owner before changing it.
+⚠️ The output may contain passwords. Do not publish it. Netplan combines files; do not create a conflicting definition for an interface already configured elsewhere. Back up any existing file before editing.
 
-If no existing file configures your WiFi interface, create a separate file:
+If the WiFi interface is not already configured, create a file:
 
 ```bash
 sudo nano /etc/netplan/90-batconsole-wifi.yaml
 ```
 
-Replace the interface, network name and password. Keep the indentation. This example assumes the values do not contain characters needing extra YAML escaping:
+Replace the interface, network name and password:
 
 ```yaml
 network:
@@ -125,27 +94,24 @@ network:
           password: "YOUR_WIFI_PASSWORD"
 ```
 
-Protect the file and test the change:
+Keep the indentation. Values containing special characters may need YAML escaping. The password is stored in the file.
 
 ```bash
 sudo chmod 600 /etc/netplan/90-batconsole-wifi.yaml
 sudo netplan try
 ```
 
-Confirm within the displayed timeout only after checking connectivity. The password is stored on disk in this root readable file. `netplan try` attempts rollback if not confirmed, but is not a substitute for console access or a backup. Test with `ip route`, `ping -c 3 1.1.1.1` and `getent hosts ubuntu.com`.
+Confirm only after testing connectivity. `netplan try` attempts to roll back an unconfirmed change, but keep local console access. To undo a new file you created for this guide, remove that file and run `sudo netplan try` again. Restore your backup if you edited an existing file.
 
-To undo this new file, preferably at the local console:
+### Test the connection
 
 ```bash
-sudo rm /etc/netplan/90-batconsole-wifi.yaml
-sudo netplan try
+ip route
+ping -c 3 1.1.1.1
+getent hosts ubuntu.com
 ```
 
-If you modified an existing file instead, restore your backup and run `sudo netplan try`. Do not remove files that were already present. If WiFi firmware or a required backend package is missing and there is no internet, use Ethernet, phone USB tethering if supported, or download the needed packages and dependencies on another computer. Do not assume every phone or adapter works offline.
-
-## 4. Update and install basic tools
-
-Once connected:
+## 3. Update and install tools
 
 ```bash
 sudo apt update
@@ -153,67 +119,18 @@ sudo apt upgrade
 sudo apt install git openssh-client rsync htop ncdu curl wget unzip
 ```
 
-`htop` shows processes, `ncdu` helps inspect disk usage, and `rsync` copies files. Review package prompts. After a kernel or security update, reboot when appropriate:
+Optional SSH server for remote access:
 
 ```bash
-sudo reboot
+sudo apt install openssh-server
+sudo systemctl status ssh --no-pager
 ```
 
-To remove optional tools later, use `sudo apt remove` followed by the exact package names. Review any proposed removals; do not blindly run `autoremove` on a system you rely on. Removing `openssh-client` removes the SSH client, not the server.
+To remove it later, ensure local access first, then run `sudo apt remove openssh-server`. Remove other optional packages by name after reviewing the proposed changes.
 
-## 5. Basic security
+## 4. Install the optional desktop
 
-Security depends on how the machine is used. Start with updates, good passwords, backups, encrypted storage where needed, and services that listen only where intended. Keep AppArmor enabled. Optional scanners are not a substitute for patching and backups.
-
-Inspect the system:
-
-```bash
-sudo aa-status
-sudo ss -tulpn
-systemctl --failed
-sudo ufw status verbose
-```
-
-Do not post the full output publicly without reviewing it for sensitive information. A listening service is not automatically exposed to the internet; its bind address, firewall and network all matter.
-
-### Optional: UFW firewall
-
-⚠️ Firewall changes can disconnect SSH. Keep local console access and an existing SSH session open. First identify the actual SSH port with `sudo ss -tlnp`. The following example assumes TCP port 22.
-
-```bash
-sudo apt install ufw
-sudo ufw status verbose
-sudo ufw allow 22/tcp comment 'SSH'
-sudo ufw enable
-sudo ufw status numbered
-```
-
-Open a **second** SSH session and confirm it works before closing the first. This example permits SSH from any network that can reach the machine; later restrict access to trusted sources where practical. Do not open database or web administration ports by default.
-
-To disable the firewall if necessary, use the local console or a still working SSH session:
-
-```bash
-sudo ufw disable
-```
-
-This leaves the rules stored but stops UFW filtering. To remove the example rule, inspect `sudo ufw status numbered`, then use the corresponding `sudo ufw delete NUMBER`. Recheck the list before each deletion because rule numbers change. See [firewall and environment management](cap-5.md) before adding more rules.
-
-### Optional: SSH keys
-
-On the **client computer**, create a key if you do not already have one, then copy the public key to the ThinkPad:
-
-```bash
-ssh-keygen -t ed25519
-ssh-copy-id USER@THINKPAD_IP
-```
-
-Use the real username and IP. Protect the private key with a passphrase. Test a new connection in a second terminal. This does not disable password login. If you later disable password authentication, validate the effective SSH configuration and test access before closing your working session. Keep local recovery access.
-
-To revoke the key later, remove its matching public key line from `~/.ssh/authorized_keys` on the ThinkPad. Keep another working authentication method available.
-
-## 6. Optional desktop
-
-This is the setup chosen for our test machine: XFCE starts manually, without a display manager. Install it after networking and updates work:
+This setup starts XFCE manually. No graphical login is required.
 
 ```bash
 sudo apt install --no-install-recommends \
@@ -221,9 +138,9 @@ sudo apt install --no-install-recommends \
   network-manager network-manager-gnome policykit-1-gnome
 ```
 
-NetworkManager installation does not automatically transfer existing Netplan interfaces to its control. Do not switch network backends blindly over SSH. The graphical applet manages only interfaces NetworkManager controls. Verify WiFi and Ethernet separately before documenting this as working on your machine.
+Installing NetworkManager does not automatically transfer every existing network interface to it. Check which backend manages an interface before changing networking over SSH.
 
-As your normal user, check whether an X session file already exists:
+As your normal user, check for an existing session file:
 
 ```bash
 ls -la ~/.xinitrc
@@ -235,28 +152,120 @@ If it does not exist, create it:
 printf '%s\n' 'exec startxfce4' > ~/.xinitrc
 ```
 
-If it already exists, inspect and back it up before editing. Log in on the ThinkPad's local text console and run:
+If it exists, inspect and back it up before editing. Log in on the ThinkPad's local console and run:
 
 ```bash
 startx
 ```
 
-Log out of XFCE to return to the console. If X cannot start, inspect the error and Xorg log rather than granting broad privileges blindly. Hardware, Xorg permissions and package availability need testing on the target system.
+Log out of XFCE to return to the console. To undo the session file, remove it only if you created it for this setup, or restore your previous version. Do not remove NetworkManager while it is your only working network backend.
 
-To undo the session file, remove it only if you created it for this guide: `rm ~/.xinitrc`. Otherwise restore your backup. To remove desktop packages, inspect the proposed removal first. Do not remove NetworkManager while it is your only working network backend.
+## 5. Keyboard troubleshooting
 
-## 7. Next chapters
+The system language, console keymap and active XFCE layout can differ. On our X201, the system was configured for German but XFCE listed both `de` and `us`, and `Alt Gr` + `Q` did not produce `@`.
 
-* [Development stack, databases, Forgejo and Python environments](cap-2.md)
-* [Hardware checks and practical benchmarks](cap-3.md)
-* [Security audit checklist](cap-4.md)
-* [Firewall, environment files and security management](cap-5.md)
+The tested fix was to open **Settings → Keyboard → Layout**, apply German, remove the English layout, then restart. Afterward `Alt Gr` + `Q` worked. If you need both layouts, keep them and check which is active and how they are switched.
+
+To inspect the active X11 layout from an XFCE terminal:
+
+```bash
+setxkbmap -query
+```
+
+The system setting can be inspected from SSH with `localectl status` and `cat /etc/default/keyboard`. The active XFCE layout may differ.
+
+## 6. Basic security
+
+Keep the system updated, use strong credentials, back up your data and check which services listen on the network:
+
+```bash
+sudo ss -tulpn
+systemctl --failed
+sudo ufw status verbose
+```
+
+Keep AppArmor enabled unless you have a specific reason and understand the consequences. For Bash specific scripts, prefer a Bash shebang over changing `/bin/sh` globally. The original guide included both changes; neither is required for the base setup. See [security and configuration](cap-5.md) before making broader changes.
+
+### Optional: firewall
+
+⚠️ Firewall changes can disconnect SSH. Keep local console access and the current SSH session open. Check the actual SSH port with `sudo ss -tlnp`. This example assumes TCP port 22:
+
+```bash
+sudo apt install ufw
+sudo ufw allow 22/tcp comment 'SSH'
+sudo ufw enable
+sudo ufw status numbered
+```
+
+Test a **second** SSH login before closing the first. This rule allows SSH from any network that can reach the machine; restrict it where practical. Do not open database ports by default.
+
+To stop UFW filtering, run `sudo ufw disable`. Rules remain saved. To remove an added rule, inspect `sudo ufw status numbered` and use `sudo ufw delete NUMBER`; numbers change after each deletion. UFW and direct iptables rules require care when combined: see [Chapter 5](cap-5.md).
+
+## 7. Optional security tools
+
+These tools are optional and their exact Ubuntu 26.04 setup still needs testing. They can produce false positives; a clean result is not proof that a system is uncompromised.
+
+### ClamAV
+
+```bash
+sudo apt install clamav clamav-daemon
+sudo systemctl status clamav-freshclam --no-pager
+```
+
+The freshclam service updates signatures. Do not run `sudo freshclam` simultaneously with a running freshclam service. Check update status before scanning. ClamAV consumes additional memory, particularly with the daemon.
+
+### chkrootkit
+
+```bash
+sudo apt install chkrootkit
+sudo chkrootkit
+```
+
+### rkhunter
+
+```bash
+sudo apt install rkhunter
+sudo rkhunter --update
+sudo rkhunter --check
+```
+
+Review update errors and scan warnings. `sudo rkhunter --propupd` updates the trusted file baseline; use it only after checking that the system state is trustworthy, not to silence warnings.
+
+### fail2ban
+
+```bash
+sudo apt install fail2ban
+sudo systemctl status fail2ban --no-pager
+sudo fail2ban-client status
+```
+
+For SSH protection, first check the actual SSH port and whether authentication logs are available through the journal or a file. Use a small local jail configuration instead of copying all of `jail.conf`. Test from a second client and keep console access to avoid locking yourself out. The exact jail recipe must be tested on this installation; see [Chapter 5](cap-5.md#optional-fail2ban).
+
+To stop fail2ban, use `sudo systemctl disable --now fail2ban`. Remove any of these tools with `sudo apt remove` and the exact package names after reviewing the changes. Remove only configuration files you created and no longer need.
+
+## 8. Optional power and hardware tools
+
+```bash
+sudo apt install lm-sensors
+sensors
+```
+
+TLP can help with laptop power management. Check existing power management before installing it. The `conservative` CPU governor may suit an idle heavy workload if supported; measure behavior and check the active driver before changing defaults. Diagnostics, temperature checks, optional stress testing and rollback guidance are in [Chapter 3](cap-3.md).
+
+## 9. Next chapters
+
+* [Chapter 2: development stack and Python environments](cap-2.md)
+* [Forgejo and PostgreSQL](forgejo.md)
+* [Hardware checks and tests](cap-3.md)
+* [Security audit](cap-4.md)
+* [Firewall and configuration](cap-5.md)
 * [Why Ubuntu?](why-ubuntu.md)
 * [Why Apache?](why-apache.md)
-* [Existing kernel settings for review](etc/sysctl.conf)
 
-The existing sysctl file is a historical reference, not a recommended configuration to apply wholesale.
+The files in `reference-2025` are historical reference material and may contain unsafe or outdated instructions. Do not apply the old sysctl file wholesale.
 
 ## License
 
-See [LICENSE](LICENSE). The current custom license contains placeholders and references to files that need review before reuse. This guide is not a security guarantee.
+See [LICENSE](LICENSE). The existing custom license and its placeholders still need review.
+
+[Next: development stack](cap-2.md) | [Forgejo](forgejo.md) | [All chapters](#9-next-chapters)
