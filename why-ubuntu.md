@@ -1,132 +1,39 @@
-# 🐧 Ubuntu vs Debian: Technical Deep Dive for Lenovo X201 Server
+# Why Ubuntu Server?
 
-This guide isn't just opinion — it's a breakdown of **hardware support, power optimization, driver readiness, and long-term maintainability** for running a stable home/dev server on the legendary Lenovo X201 (or similar old laptops).
+Ubuntu Server 26.04 LTS is the reference system for BatConsole because we can install, test and document one concrete platform. Standard support runs until April 2031. The server installer works without the full desktop, a small desktop can be added later ([README, section 4](README.md#4-install-the-optional-desktop)). The Ubuntu desktop is the wrong tool for old hardware: 6 GB RAM and 25 GB disk recommended, Server starts at 1.5 GB RAM and 4 GB disk.
 
+Debian is a valid alternative. Since Debian 12 the official installation media include distributable nonfree firmware. Package versions, defaults, paths and service behavior differ, so do not assume every Ubuntu command works unchanged on Debian.
 
+## What matters on an old laptop
 
-## 🔬 Hardware-Level Comparison
+| Topic | Ubuntu Server | Note |
+|-------|---------------|------|
+| WiFi firmware | `linux-firmware` included | Check your card, support varies |
+| Security | AppArmor enabled by default | Keep it on, see [Chapter 5](cap-5.md) |
+| SSD trim | `fstrim.timer` | Check `systemctl status fstrim.timer` |
+| Power | TLP and thermald are optional | Check before installing, one manager only |
+| Snap | Used for Firefox and Chromium | Slow on old hardware, see [README, section 5](README.md#5-install-a-browser) |
+| Suspend | Depends on kernel and firmware | Test on your machine |
 
-| Subsystem         | Ubuntu 24.04 LTS          | Debian 12 Stable             | Notes |
-|-------------------|----------------------------|-------------------------------|-------|
-| CPU Support       | Full Intel Core i5/i7 gen1 | Full support                  | Identical kernel family |
-| Wi-Fi             | ✔️ auto-detected iwlwifi    | ❌ manual install required     | Ubuntu includes `linux-firmware` |
-| GPU (Intel HD)    | Mesa 24.x via PPA possible | Mesa 22.x                     | Ubuntu has easier access to new Mesa |
-| SD Card Reader    | ✔️ works out of the box     | ⚠️ sometimes missing firmware  | Common with Ricoh/Realtek |
-| Power Mgmt (ACPI) | thermald + TLP pre-tuned   | manual config needed          | Huge for laptop power usage |
-| Suspend/Resume    | Stable on Ubuntu LTS       | Sometimes buggy               | Depends on kernel/initrd |
-
-
-
-## 📦 Software Stack Differences
-
-| Feature                  | Ubuntu LTS             | Debian Stable               | Why it matters |
-|--------------------------|------------------------|-----------------------------|----------------|
-| Snap (optional)          | Installed by default   | Not included                | Faster access to apps like `docker`, `lxd`, etc. |
-| `systemd` Tools          | Fully patched          | Slightly older versions     | `systemd-analyze`, `journald` benefits |
-| AppArmor                | Enabled + tuned        | Optional                    | Security hardening |
-| Kernel Update Policy     | LTS kernel with fixes  | Very conservative           | Newer driver support |
-| Backports availability   | Limited need (already newer) | Required for modern drivers | Ubuntu = easier setup |
-
-
-
-## 🔋 Deep Dive: Power Optimization
-
-The X201 is a **laptop** — that means managing thermals, battery, and fan noise is important.
-
-### Ubuntu’s Advantages:
+Check what actually runs on yours:
 
 ```bash
-# Check power usage and tuning status:
+systemctl status fstrim.timer --no-pager
+sudo aa-status
+systemctl status thermald --no-pager
 sudo tlp-stat -s
-
-# Thermald pre-installed and active:
-systemctl status thermald
-````
-
-* Pre-installed `TLP` and `thermald` optimize:
-
-  * CPU freq scaling
-  * Battery thresholds
-  * Fan curves
-* Works well even in headless/server setups
-
-### Debian Requires:
-
-```bash
-sudo apt install tlp thermald acpid
-sudo systemctl enable --now tlp thermald
 ```
 
-But you’ll also need to tune configs manually for laptops.
+The last two commands only work if those packages are installed.
 
----
+## Mesa PPAs
 
-## 🎮 Bonus: Legacy GPU Performance
+Third party graphics repositories are not needed for the base setup, and a server without a desktop has no use for them. If you really need one, treat it as an extra risk and note it in your setup log.
 
-Ubuntu lets you optionally pull bleeding-edge **Mesa** or **LLVM** drivers via PPAs — useful for:
+## Results
 
-* **Hardware acceleration** on browsers or video tools
-* **OpenCL/VAAPI** improvements
-* Retro gaming/emulation if needed
+Our documented results apply to the tested hardware and installation, not every ThinkPad or Linux distribution. Versions and test results are recorded as the project develops.
 
-```bash
-sudo add-apt-repository ppa:kisak/kisak-mesa
-sudo apt update && sudo apt upgrade
-```
+Further reading: [TLP](https://linrunner.de/tlp/), [ThinkWiki X201](https://www.thinkwiki.org/wiki/Category:X201), [Ubuntu certified hardware](https://ubuntu.com/certified).
 
-Debian would need backports + manual Mesa build for similar results.
-
-
-
-## 💽 File System, Disk I/O & Trim
-
-Ubuntu auto-handles `fstrim` for SSDs, which is great for reused laptops.
-
-```bash
-sudo systemctl status fstrim.timer
-```
-
-Debian often requires manual setup.
-
----
-
-## 🧩 Hybrid Approach: Debian + Ubuntu Firmware
-
-You *can* install Debian and inject Ubuntu’s firmware packages if you like rolling your own.
-
-```bash
-wget http://archive.ubuntu.com/ubuntu/pool/main/l/linux-firmware/linux-firmware_*.deb
-sudo dpkg -i linux-firmware_*.deb
-```
-
-But it defeats the “purity” of Debian — and adds maintenance overhead.
-
-
-
-## 🦇 Final Recommendation for X201
-
-```diff
-+ Ubuntu 24.04 LTS (Minimal Install)
-- Best balance of driver readiness, power optimization, and dev usability
-- Ideal for portable low-power servers with full Wi-Fi support
-```
-
-> **Pro tip:** If you're serious about performance — disable Snap, enable zram, and optimize journald for disk wear reduction.
-
-
-
-## 📚 Further Reading
-
-<details>
-<summary>Useful Links</summary>
-
-* [Ubuntu LTS Kernel Strategy](https://wiki.ubuntu.com/Kernel/LTSEnablementStack)
-* [TLP - Advanced Power Management](https://linrunner.de/tlp/)
-* [ThinkWiki: X201](https://www.thinkwiki.org/wiki/Category:X201)
-* [Ubuntu's Hardware Compatibility List](https://ubuntu.com/certified)
-* [Mesa PPA Guide](https://launchpad.net/~kisak/+archive/ubuntu/kisak-mesa)
-
-</details>
-
-
-
+[Back to README](README.md) | [Why Apache](why-apache.md)

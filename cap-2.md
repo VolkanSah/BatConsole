@@ -1,58 +1,96 @@
-# x201 – Web Server & Database Setup
+# Chapter 2: Development stack
 
-## Table of Contents
+Optional. Install only what you need. Package names and versions below are checked against Ubuntu 26.04 where possible, everything else needs testing on your machine. Keep a local console or a working SSH connection.
 
-1. [LAMP + Python Stack](#1-lamp--python-stack)
-2. [Secure & Harden Databases](#2-secure--harden-databases)
-3. [Python AI Environment](#3-python-ai-environment)
-4. [Web Management Tools](#4-web-management-tools)
-5. [Performance Optimizations](#5-performance-optimizations)
-6. [Security Configuration & Tor](#6-security-configuration--tor)
-7. [Finalization](#7-finalization)
-8. [Useful Links](#8-useful-links)
-
----
-
-## 1. LAMP + Python Stack
-
-### Apache + PHP
+Ubuntu 26.04 ships PHP 8.5 and Python 3.14. Check real versions with `php -v`, `python3 --version` and `apt policy PACKAGE`. Below, `PHPVER` stands for your PHP major.minor version:
 
 ```bash
-sudo apt install apache2 php8.3 php8.3-fpm libapache2-mod-php8.3
-````
-
-### PHP Extensions
-
-```bash
-sudo apt install php8.3-mysql php8.3-pgsql php8.3-gd php8.3-curl \
-php8.3-zip php8.3-xml php8.3-mbstring php8.3-intl php8.3-bcmath \
-php8.3-imagick php8.3-opcache php8.3-apcu php8.3-sqlite3 \
-php8.3-ldap php8.3-imap php8.3-soap php8.3-xmlrpc php8.3-xsl php8.3-bz2
+PHPVER=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 ```
 
-### Databases
+## Contents
+
+1. [Git](#1-git)
+2. [Apache and PHP](#2-apache-and-php)
+3. [Databases](#3-databases)
+4. [Web management tools](#4-web-management-tools)
+5. [Python: uv, venv, AI](#5-python-uv-venv-ai)
+6. [Selenium and WebDriver](#6-selenium-and-webdriver)
+7. [Apache performance](#7-apache-performance)
+8. [Optional: Tor hidden service](#8-optional-tor-hidden-service)
+9. [More packages](#9-more-packages)
+10. [Environment files](#10-environment-files)
+11. [Useful links](#11-useful-links)
+
+## 1. Git
+
+```bash
+sudo apt install git openssh-client rsync
+git config --global user.name 'YOUR NAME'
+git config --global user.email 'YOUR EMAIL'
+```
+
+Undo a value with `git config --global --unset user.name`. Never paste keys or tokens into documentation or issues. Optional history viewer: `sudo apt install gitk`.
+
+A local Git server (GitHub alternative) is in [forgejo.md](forgejo.md).
+
+## 2. Apache and PHP
+
+```bash
+sudo apt install apache2 php libapache2-mod-php
+sudo apache2ctl configtest
+systemctl status apache2 --no-pager
+```
+
+Apache listens on your network right after installation. Check `sudo ss -tulpn` and the firewall before you put project files in the document root.
+
+Choose **one** PHP method, not both.
+
+**A: Apache module (simple).** Installed by the commands above. Needs the prefork MPM, so no HTTP/2.
+
+**B: PHP-FPM (needed for HTTP/2).**
+
+```bash
+sudo apt install php-fpm
+sudo a2dismod "php$PHPVER" mpm_prefork
+sudo a2enmod mpm_event proxy_fcgi setenvif
+sudo a2enconf "php$PHPVER-fpm"
+sudo apache2ctl configtest && sudo systemctl restart apache2
+```
+
+### PHP extensions
+
+Add them when a project needs them:
+
+```bash
+sudo apt install php-mysql php-pgsql php-sqlite3 php-gd php-curl php-zip \
+  php-xml php-mbstring php-intl php-bcmath php-bz2 php-xsl php-soap php-ldap \
+  php-imagick php-apcu
+```
+
+Some old extensions (`imap`, `xmlrpc`) were removed from PHP core. If a package is missing, check `apt search php-NAME` before looking for a PPA. OPcache is part of PHP itself, no extra package needed.
+
+Stop Apache when unused: `sudo systemctl disable --now apache2`. Restore with `sudo systemctl enable --now apache2`. Removing packages keeps config and project files, back up before deleting anything.
+
+## 3. Databases
 
 ```bash
 sudo apt install mariadb-server postgresql postgresql-contrib
+systemctl status mariadb postgresql --no-pager
+sudo ss -tulpn
 ```
 
-### Python (for AI & Backend)
+Keep both on localhost. Create one database and one least privilege user per application.
 
-```bash
-sudo apt install python3.12 python3.12-venv python3-pip
-```
-
----
-
-## 2. Secure & Harden Databases
-
-### Secure MariaDB
+### MariaDB
 
 ```bash
 sudo mysql_secure_installation
 ```
 
-### Set PostgreSQL Password
+### PostgreSQL
+
+Local `postgres` login uses `peer` authentication by default and is fine as is. If you want a password for the admin role anyway:
 
 ```bash
 sudo -u postgres psql
@@ -60,31 +98,7 @@ ALTER USER postgres PASSWORD 'your_strong_password';
 \q
 ```
 
-### Change Auth Method (example for version 16)
-
-```bash
-sudo nano /etc/postgresql/16/main/pg_hba.conf
-```
-
-Change:
-
-```conf
-local   all   postgres   peer
-```
-
-to:
-
-```conf
-local   all   postgres   md5
-```
-
-### Harden PostgreSQL Configuration
-
-```bash
-sudo nano /etc/postgresql/16/main/postgresql.conf
-```
-
-Recommended settings:
+Config lives in `/etc/postgresql/<version>/main/`. Check with `ls /etc/postgresql/`. Recommended settings in `postgresql.conf`:
 
 ```conf
 listen_addresses = 'localhost'
@@ -93,183 +107,184 @@ log_connections = on
 log_disconnections = on
 ```
 
-###  Basic Firewall Rules (UFW) for Local & Secure Server Setups
+For password logins over TCP use `scram-sha-256` in `pg_hba.conf` (not `md5`). Do not change the administrator authentication just to make an application work. Reload with `sudo systemctl reload postgresql`; if the wrapper service is unclear, `pg_lsclusters` shows the real state.
 
-We use **UFW** (Uncomplicated Firewall) for easy rule management.
+Do not stop PostgreSQL while Forgejo uses it. Stop unused databases with `sudo systemctl disable --now mariadb` or `postgresql`. Removing a package is not deleting data, back up and verify before any purge.
 
-### ✳️ Recommended Defaults
+## 4. Web management tools
 
-```bash
-# Deny all incoming by default (sane baseline)
-sudo ufw default deny incoming
+| Tool | Install | Port |
+|------|---------|------|
+| Adminer | `sudo apt install adminer` | 80 via Apache |
+| Jupyter | `uv add jupyter` in a project (see section 5) | 8888, localhost |
 
-# Allow all outgoing connections
-sudo ufw default allow outgoing
+Adminer supports PostgreSQL and MariaDB. Do not drop `adminer.php` into the public web root. Restrict it to localhost or an SSH tunnel before putting real credentials in it. phpMyAdmin focuses on MariaDB/MySQL and needs the same care.
 
-```
+## 5. Python: uv, venv, AI
 
-### 🖧 Allow Secure Local Network Access
+### uv
 
-```bash
-# Allow SSH from trusted internal network (adjust subnet as needed)
-sudo ufw allow from 192.168.3.0/24 to any port 22 comment 'SSH from LAN'
-```
-
-> ⚠️ Never open SSH to the world unless absolutely required and properly hardened!
-
-
-### 🌐 Web Server Rules
+`uv` is a Python project manager (not UFW). Install it with an official method from the [uv documentation](https://docs.astral.sh/uv/getting-started/installation/) after reviewing it. This guide does not pipe an unreviewed script into a shell.
 
 ```bash
-# Allow standard HTTP/HTTPS traffic
-sudo ufw allow 80/tcp comment 'HTTP'
-sudo ufw allow 443/tcp comment 'HTTPS'
-
+mkdir myproject && cd myproject
+uv init
+uv add requests
+uv run python -c 'import requests; print(requests.__version__)'
 ```
 
-### 🗄️ Database Access — Local Only
+`uv init` creates project metadata, `uv add` changes dependencies and the lockfile. Check with `git status`. Remove a dependency with `uv remove requests`, the environment by deleting the project's `.venv` after confirming the path.
+
+### Plain venv
 
 ```bash
-# MariaDB (MySQL) on localhost only
-sudo ufw allow from 127.0.0.1 to any port 3306 comment 'Local MariaDB access only'
-
-# PostgreSQL on localhost only
-sudo ufw allow from 127.0.0.1 to any port 5432 comment 'Local PostgreSQL access only'
-```
-
-> 🛑 **Important:** Never expose database ports publicly unless you:
->
-> * Use strong authentication
-> * Enforce ACL/IP whitelisting
-> * Understand the risk of network-level DB enumeration
-
-If you're routing through **Tor hidden services** and plan to expose database ports via `.onion`, **reconsider**. It's only recommended for advanced use cases with:
-
-* Secure tunnels
-* Strong credentials
-* Encrypted transport (SSL/TLS or similar)
-
-### Reset UFW
-```
-sudo ufw reset
-```
-
-
-### 🔁 Restart Services & Apply Rules
-
-```bash
-# Restart relevant services
-sudo systemctl restart apache2 mariadb postgresql
-
-# Enable firewall
-sudo ufw enable
-```
-
-
-
-## 3. Python AI Environment
-
-### Virtual Environment
-
-```bash
+sudo apt install python3-venv python3-pip
 python3 -m venv ~/ai-env
 source ~/ai-env/bin/activate
 ```
 
-### Install Libraries
+### AI libraries
 
 ```bash
 pip install numpy pandas scikit-learn matplotlib jupyter
 pip install torch torchvision transformers datasets
 ```
 
----
+Large downloads, check free disk space first. The X201 CPU has **no AVX**. Some prebuilt ML wheels assume newer instructions and crash with "illegal instruction". Check with `grep -c avx /proc/cpuinfo` (0 means none) and test small before building anything on top.
 
-## 4. Web Management Tools
+## 6. Selenium and WebDriver
 
-## 4. Web Management Tools
-
-| Tool     | Installation                                                             | Port / Context         |
-|----------|--------------------------------------------------------------------------|------------------------|
-| Adminer  | `wget -O /var/www/html/adminer.php https://www.adminer.org/latest.php`   | 80                    |
-| Jupyter  | `pip install jupyter` (runs in `~/ai-env`)                               | 8888                  |
-| Pros     | `use brain.bin`  *(manual launch in your skull directory)*               | shell / Realität       |
-
-
----
-
-## 5. Performance Optimizations
-
-### Enable Apache Modules
+Browser automation for tests and scraping, headless on a server or on the XFCE desktop. You need a browser ([README, section 5](README.md#5-install-a-browser)) and a driver (geckodriver for Firefox, chromedriver for Chromium).
 
 ```bash
-sudo a2enmod proxy_fcgi setenvif headers expires deflate http2 rewrite ssl
+mkdir selenium-test && cd selenium-test
+uv init
+uv add selenium
 ```
 
-### Enable PHP-FPM Config
+Selenium 4.6 and newer includes Selenium Manager. It downloads a matching driver when none is found and caches it in `~/.cache/selenium`. It needs internet access.
+
+### Firefox, headless
+
+```python
+from selenium import webdriver
+from selenium.webdriver.firefox.options import Options
+
+options = Options()
+options.add_argument("-headless")
+driver = webdriver.Firefox(options=options)
+try:
+    driver.get("http://127.0.0.1")
+    print(driver.title)
+finally:
+    driver.quit()
+```
+
+⚠️ **Snap Firefox pitfall.** The snap sees a different filesystem than a geckodriver from outside, so startup can hang or fail with a profile or marionette error. Pick one fix:
+
+1. Use the driver that ships with the snap: `Service(executable_path="/snap/bin/geckodriver")` from `selenium.webdriver.firefox.service`.
+2. Use Firefox from Mozilla's apt repository ([README, section 5](README.md#5-install-a-browser)) with a normal geckodriver.
+3. Give geckodriver a profile directory both sides can reach, for example a non-hidden folder in `$HOME` via `--profile-root`.
+
+Details: [geckodriver usage](https://firefox-source-docs.mozilla.org/testing/geckodriver/Usage.html).
+
+### Chromium, headless
+
+```python
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+
+options = Options()
+options.add_argument("--headless=new")
+driver = webdriver.Chrome(options=options)
+try:
+    driver.get("http://127.0.0.1")
+    print(driver.title)
+finally:
+    driver.quit()
+```
+
+With the Chromium snap, the matching driver is part of the snap. Look for it with `ls /snap/bin | grep -i driver` and pass its path via `Service(executable_path=...)` if Selenium Manager picks a mismatching one. Low `/dev/shm`: add `--disable-dev-shm-usage`.
+
+### Without a headless flag
+
+Run a normal browser window without a screen:
 
 ```bash
-sudo a2enconf php8.3-fpm
+sudo apt install xvfb
+xvfb-run -a uv run python test.py
 ```
 
-### Adjust Opcache
+### Selenium Grid
+
+A standalone Selenium server needs Java (`sudo apt install default-jre-headless`) and the server jar from [selenium.dev](https://www.selenium.dev/downloads/). Bind it to localhost or a trusted network only, it executes browser commands for whoever can reach it.
+
+### Local test targets
+
+Point scripts at your own services: `http://127.0.0.1` (Apache) or `http://127.0.0.1:3000` (Forgejo). Test only systems you own or are allowed to test.
+
+## 7. Apache performance
+
+```bash
+sudo a2enmod headers expires deflate http2 rewrite ssl
+sudo apache2ctl configtest && sudo systemctl restart apache2
+```
+
+`http2` needs PHP-FPM with the event MPM (section 2, option B). Local PHP settings, for FPM in `/etc/php/PHPVER/fpm/conf.d/99-local.ini`, for the Apache module in `/etc/php/PHPVER/apache2/conf.d/99-local.ini`:
 
 ```ini
-# /etc/php/8.3/fpm/php.ini
 opcache.memory_consumption=128
 opcache.max_accelerated_files=4000
 ```
 
----
+Restart PHP-FPM (`sudo systemctl restart "php$PHPVER-fpm"`) or Apache afterwards. Measure before and after, see [Chapter 3](cap-3.md) and [why-apache.md](why-apache.md).
 
-## 6. Security Configuration & Tor
+## 8. Optional: Tor hidden service
 
-### Setup Tor Hidden Service
+Think about your threat model first. A configuration check cannot prove the absence of leaks.
 
 ```bash
 sudo apt install tor
 sudo nano /etc/tor/torrc
 ```
 
-Example configuration:
-
 ```conf
 HiddenServiceDir /var/lib/tor/hidden_service/
 HiddenServicePort 80 127.0.0.1:80
 ```
 
-> Warning: Never link services in Hidden Service directly to PostgreSQL/MariaDB without strong authentication!
-
-### Additional Security Packages
-
 ```bash
-sudo apt install fail2ban ufw modsecurity
+sudo systemctl restart tor
+sudo cat /var/lib/tor/hidden_service/hostname
 ```
 
-### More Tools (optional)
+⚠️ Never link a database to a hidden service without a specific design, strong authentication, encrypted transport and independent review. Remove: delete the two lines, restart tor, delete the directory only after backing up the key if you want to keep the address.
+
+## 9. More packages
 
 ```bash
-sudo apt install imagemagick redis-server php8.3-redis memcached php8.3-memcached \
-ffmpeg ghostscript webp certbot
+sudo apt install imagemagick ffmpeg ghostscript webp certbot \
+  redis-server memcached php-redis php-memcached
 ```
 
----
+Check with `sudo ss -tulpn` that Redis and memcached listen on localhost only.
 
+## 10. Environment files
 
-### Chapters
+A `.env` file is a convention, not magic: the application must load it. Keep secrets out of Git and out of web served directories. Use a nonsecret `.env.example` for the names:
 
-- [Cap-2: x201 – Web Server & Database Setup](cap-2.md)
-- [Cap-3: Performance & Resilience Test (Tor Edition)](cap-3.md)
-- [Cap-4: Security Audit Suite for Tor Edition Systems](cap-4.md)
-- [Cap-5: Server Hardening](cap-5.md)
-- [Why Ubuntu and not Debain?)](why-ubuntu.md)
-- [Why Apache and not NGINX?](why-apache.md)
+```text
+DATABASE_HOST=127.0.0.1
+DATABASE_NAME=example
+```
 
-## 8. Useful Links
+Add `.env` to `.gitignore` before creating secrets. That does not remove files already tracked. If a secret was committed, rotate it and review the history and copies. Restrict permissions to the owning user. Back up a `.env` before changing it.
 
-* [Apache Performance Tuning](https://httpd.apache.org/docs/2.4/misc/perf-tuning.html)
-* [PostgreSQL Security Docs](https://www.postgresql.org/docs/current/security.html)
-* [Tor Project Support](https://support.torproject.org/)
+## 11. Useful links
 
+* [Apache performance tuning](https://httpd.apache.org/docs/2.4/misc/perf-tuning.html)
+* [PostgreSQL security](https://www.postgresql.org/docs/current/security.html)
+* [Selenium documentation](https://www.selenium.dev/documentation/)
+* [Tor Project support](https://support.torproject.org/)
 
-
+[Back to README](README.md) | [Forgejo](forgejo.md) | [Chapter 3](cap-3.md)
