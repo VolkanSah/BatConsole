@@ -200,7 +200,7 @@ The second line only matters if the wrapper package is installed. Your profile (
 
 ### Firefox without snap
 
-Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). Untested on 26.04.
+Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). tested on 26.04.1 LTS
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
