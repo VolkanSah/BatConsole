@@ -11,3 +11,5 @@ systems shows 7 GB RAM + 1,5 GB Mesa Intel HD Graphixs 1,5 GB 😄 basis von wer
 Kernel settings (sysctl) überarbeiten da meistens keine datei da ab 24.lts
 
 PasswordAuthentication no   hmmm für local ja zuu stressig mit ssh key bei dev server... 2 alternaiven
+
+papierkorb nur für gui-sitzungen? still missing
