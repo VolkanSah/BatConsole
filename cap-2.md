@@ -116,53 +116,243 @@ Do not stop PostgreSQL while Forgejo uses it. Stop unused databases with `sudo s
 | Tool | Install | Port |
 |------|---------|------|
 | Adminer | `sudo apt install adminer` | 80 via Apache |
-| Jupyter | `uv add jupyter` in a project (see section 5) | 8888, localhost |
+| Jupyter | `uv add jupyter` in a project, run `uv run jupyter lab` (section 5) | 8888, localhost |
 
 Adminer supports PostgreSQL and MariaDB. Do not drop `adminer.php` into the public web root. Restrict it to localhost or an SSH tunnel before putting real credentials in it. phpMyAdmin focuses on MariaDB/MySQL and needs the same care.
 
 ## 5. Python: uv, venv, AI
 
-### uv
+Ubuntu 26.04 provides Python 3.14 as `python3`. `pip install` into the system Python is blocked on purpose ("externally managed environment") so apt and pip do not fight. Work in a project environment instead. `uv` makes that fast and simple.
 
-`uv` is a Python project manager (not UFW). Install it with an official method from the [uv documentation](https://docs.astral.sh/uv/getting-started/installation/) after reviewing it. This guide does not pipe an unreviewed script into a shell.
+### 5.1 What uv does
+
+One tool for most of what you did with pip, venv, pipx and pyenv:
+
+* creates a `.venv` per project and installs packages into it (fast, with a shared cache)
+* records dependencies in `pyproject.toml` and exact versions in `uv.lock`
+* downloads and switches Python versions
+* installs command line tools in isolated environments
+
+### 5.2 Install uv
+
+`uv` is not in Ubuntu's apt repositories (24.04, 25.10, 26.04). Choose one method.
+
+**A: pipx (recommended)**
 
 ```bash
-mkdir myproject && cd myproject
-uv init
+sudo apt install pipx
+pipx ensurepath
+pipx install uv
+```
+
+Open a new shell, then check `uv --version`. Update with `pipx upgrade uv`, remove with `pipx uninstall uv`.
+
+**B: Astral's standalone installer.** Download it, read it, then run it. No blind pipe into a shell.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh -o uv-install.sh
+less uv-install.sh
+sh uv-install.sh
+```
+
+Update with `uv self update` (standalone installs only). Remove by deleting the `uv` and `uvx` binaries the installer reported.
+
+Not recommended here: the `astral-uv` snap, see [README, section 5](README.md#5-install-a-browser).
+
+Free disk space: `uv cache clean` empties uv's cache.
+
+### 5.3 Daily use
+
+| Command | What it does |
+|---------|--------------|
+| `uv init NAME` | New project with `pyproject.toml` and a starter script |
+| `uv add PKG` | Add a dependency, update `uv.lock`, install into `.venv` |
+| `uv add --dev PKG` | Add a dev only dependency (tests, linters) |
+| `uv remove PKG` | Remove a dependency |
+| `uv sync` | Make `.venv` match the lockfile (after a clone) |
+| `uv run CMD` | Run in the project environment, no `activate` needed |
+| `uv lock` | Refresh the lockfile |
+| `uv pip install PKG` | pip compatible install into the active venv |
+| `uv tool install ruff` | Install a CLI tool in its own environment |
+| `uvx ruff check .` | Run a tool once without installing it |
+
+```bash
+uv init myproject
+cd myproject
 uv add requests
 uv run python -c 'import requests; print(requests.__version__)'
 ```
 
-`uv init` creates project metadata, `uv add` changes dependencies and the lockfile. Check with `git status`. Remove a dependency with `uv remove requests`, the environment by deleting the project's `.venv` after confirming the path.
+Commit `pyproject.toml`, `uv.lock` and `.python-version`. Never commit `.venv`. Work on someone else's project:
 
-### Plain venv
+```bash
+git clone YOUR_REPOSITORY_URL
+cd PROJECT
+uv sync
+uv run pytest
+```
+
+`uv init` and `uv add` change files, check with `git status`. Do not run them in an existing project before reading its configuration. Remove the environment by deleting the project's `.venv` after confirming the path.
+
+### 5.4 Python versions
+
+Python 3.14 is new, and a few libraries may lack prebuilt wheels for it. Pin an older version per project instead of changing the system:
+
+```bash
+uv python install 3.13
+uv python pin 3.13
+uv sync
+```
+
+`pin` writes `.python-version`. uv downloads prebuilt Python builds from the internet, so you need a connection.
+
+### 5.5 Libraries for a dev server
+
+Runtime libraries:
+
+| Job | Packages |
+|-----|----------|
+| HTTP clients | `requests`, `httpx` |
+| HTML and XML parsing | `beautifulsoup4`, `lxml` |
+| Documents | `pypdf` (PDF), `python-docx` (Word), `openpyxl` (Excel) |
+| Config and data files | `pyyaml`, `python-dotenv` (`json`, `csv`, `tomllib` are built in) |
+| Validation | `pydantic` |
+| Numbers and tables | `numpy`, `pandas`, `matplotlib` |
+| PostgreSQL | `psycopg[binary]` |
+| MariaDB | `pymysql` |
+| Web apps | `fastapi` with `uvicorn`, or `flask` |
+| Terminal output and CLIs | `rich`, `typer` |
+
+Dev tools:
+
+| Job | Packages |
+|-----|----------|
+| Tests | `pytest`, `pytest-cov` |
+| Lint and format | `ruff` |
+| Browser automation | `selenium`, see [section 6](#6-selenium-and-webdriver) |
+
+Starter set:
+
+```bash
+uv add requests httpx beautifulsoup4 lxml pypdf python-docx openpyxl pyyaml python-dotenv pydantic numpy pandas
+uv add --dev pytest pytest-cov ruff
+```
+
+Install only what the project uses. `psycopg[binary]` and the other wheels need no compiler. If something has to build from source, install `build-essential python3-dev` and the library's headers (for PostgreSQL `libpq-dev`).
+
+Check the tools:
+
+```bash
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+```
+
+A first test in `tests/test_basic.py`:
+
+```python
+def test_addition():
+    assert 1 + 1 == 2
+```
+
+Parse a page from your own Apache:
+
+```python
+import requests
+from bs4 import BeautifulSoup
+
+html = requests.get("http://127.0.0.1", timeout=5).text
+print(BeautifulSoup(html, "lxml").title.string)
+```
+
+Read a PDF:
+
+```python
+from pypdf import PdfReader
+
+print(PdfReader("file.pdf").pages[0].extract_text())
+```
+
+### 5.6 Plain venv and AI libraries
+
+Without uv:
 
 ```bash
 sudo apt install python3-venv python3-pip
 python3 -m venv ~/ai-env
 source ~/ai-env/bin/activate
-```
-
-### AI libraries
-
-```bash
 pip install numpy pandas scikit-learn matplotlib jupyter
 pip install torch torchvision transformers datasets
 ```
+
+With uv in a project: `uv add numpy pandas scikit-learn matplotlib jupyter`. Run Jupyter with `uv run jupyter lab`, it listens on localhost by default.
 
 Large downloads, check free disk space first. The X201 CPU has **no AVX**. Some prebuilt ML wheels assume newer instructions and crash with "illegal instruction". Check with `grep -c avx /proc/cpuinfo` (0 means none) and test small before building anything on top.
 
 ## 6. Selenium and WebDriver
 
-Browser automation for tests and scraping, headless on a server or on the XFCE desktop. You need a browser ([README, section 5](README.md#5-install-a-browser)) and a driver (geckodriver for Firefox, chromedriver for Chromium).
+Browser automation for tests and scraping, headless on a server or on the XFCE desktop.
+
+How it fits together: your script speaks the W3C WebDriver protocol to a driver (chromedriver for Chrome and Chromium, geckodriver for Firefox). The driver starts and steers the browser. Browser and driver versions must match.
+
+Selenium 4.6 and newer includes Selenium Manager. When no matching driver is found, it downloads the driver, and when no browser is installed, it downloads one too (Chrome for Testing or Firefox). Everything is cached in `~/.cache/selenium`. It needs internet access. Delete the folder to reset it.
 
 ```bash
 mkdir selenium-test && cd selenium-test
 uv init
 uv add selenium
+uv add --dev pytest
 ```
 
-Selenium 4.6 and newer includes Selenium Manager. It downloads a matching driver when none is found and caches it in `~/.cache/selenium`. It needs internet access.
+### Chrome and Chromium, headless (recommended)
+
+No browser install needed, Selenium Manager fetches Chrome for Testing and chromedriver. Save as `test_chrome.py`:
+
+```python
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+
+options = Options()
+options.add_argument("--headless=new")
+driver = webdriver.Chrome(options=options)
+try:
+    driver.get("http://127.0.0.1")
+    print(driver.title)
+finally:
+    driver.quit()
+```
+
+```bash
+uv run python test_chrome.py
+```
+
+The first run is slow because of the download. If Chrome fails to start with a missing library message on a minimal server, install the library the message names. Low `/dev/shm`: add `--disable-dev-shm-usage`.
+
+Using the Chromium snap instead: `sudo snap install chromium`. The matching driver is part of the snap, look for it with `ls /snap/bin | grep -i driver` and pass the path via `Service(executable_path=...)` from `selenium.webdriver.chrome.service` if Selenium Manager picks a mismatching one.
+
+### pytest with Selenium
+
+```python
+import pytest
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+
+
+@pytest.fixture
+def driver():
+    options = Options()
+    options.add_argument("--headless=new")
+    instance = webdriver.Chrome(options=options)
+    yield instance
+    instance.quit()
+
+
+def test_title(driver):
+    driver.get("http://127.0.0.1")
+    assert driver.title
+```
+
+Run with `uv run pytest`.
 
 ### Firefox, headless
 
@@ -182,29 +372,11 @@ finally:
 
 ⚠️ **Snap Firefox pitfall.** The snap sees a different filesystem than a geckodriver from outside, so startup can hang or fail with a profile or marionette error. Pick one fix:
 
-1. Use the driver that ships with the snap: `Service(executable_path="/snap/bin/geckodriver")` from `selenium.webdriver.firefox.service`.
-2. Use Firefox from Mozilla's apt repository ([README, section 5](README.md#5-install-a-browser)) with a normal geckodriver.
+1. Remove the snap and use Firefox from Mozilla's apt repository ([README, section 5](README.md#5-install-a-browser)) with a normal geckodriver. Cleanest.
+2. Use the driver that ships with the snap: `Service(executable_path="/snap/bin/geckodriver")` from `selenium.webdriver.firefox.service`.
 3. Give geckodriver a profile directory both sides can reach, for example a non-hidden folder in `$HOME` via `--profile-root`.
 
 Details: [geckodriver usage](https://firefox-source-docs.mozilla.org/testing/geckodriver/Usage.html).
-
-### Chromium, headless
-
-```python
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-
-options = Options()
-options.add_argument("--headless=new")
-driver = webdriver.Chrome(options=options)
-try:
-    driver.get("http://127.0.0.1")
-    print(driver.title)
-finally:
-    driver.quit()
-```
-
-With the Chromium snap, the matching driver is part of the snap. Look for it with `ls /snap/bin | grep -i driver` and pass its path via `Service(executable_path=...)` if Selenium Manager picks a mismatching one. Low `/dev/shm`: add `--disable-dev-shm-usage`.
 
 ### Without a headless flag
 
@@ -212,12 +384,12 @@ Run a normal browser window without a screen:
 
 ```bash
 sudo apt install xvfb
-xvfb-run -a uv run python test.py
+xvfb-run -a uv run python test_chrome.py
 ```
 
-### Selenium Grid
+### Selenium Grid and remote driver
 
-A standalone Selenium server needs Java (`sudo apt install default-jre-headless`) and the server jar from [selenium.dev](https://www.selenium.dev/downloads/). Bind it to localhost or a trusted network only, it executes browser commands for whoever can reach it.
+A standalone Selenium server needs Java (`sudo apt install default-jre-headless`) and the server jar from [selenium.dev](https://www.selenium.dev/downloads/). Scripts then connect with `webdriver.Remote(command_executor="http://127.0.0.1:4444", options=options)`. Bind the server to localhost or a trusted network only, it executes browser commands for whoever can reach it.
 
 ### Local test targets
 

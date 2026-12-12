@@ -201,6 +201,8 @@ sudo ss -tulpn
 systemctl --type=service --state=running
 ```
 
+Snap: see [README, section 5](README.md#5-install-a-browser) for removing and blocking snapd.
+
 The `disable` line reports errors for services that are not installed, that is fine. Check afterwards that nothing you need is gone.
 
 ## Manual verification

@@ -167,30 +167,89 @@ Log out of XFCE to return to the console. To undo the session file, remove it on
 
 Optional. Needed for the desktop, for web UIs such as Forgejo and for [Selenium](cap-2.md#6-selenium-and-webdriver). On a headless server you can skip it and use headless mode.
 
-Ubuntu delivers Firefox and Chromium as snaps. `sudo apt install firefox` installs the snap as well. Snap browsers start slowly on old hardware.
+| Goal | Choice |
+|------|--------|
+| Daily browsing in XFCE | Firefox from Mozilla's apt repository |
+| Selenium and WebDriver | Chrome for Testing via Selenium Manager (nothing to install), or Firefox plus geckodriver |
+| Snap is fine for you | `sudo snap install firefox` or `sudo snap install chromium` |
+
+### Why not snap
+
+Ubuntu ships Firefox and Chromium only as snaps. The `firefox` and `chromium-browser` deb packages are small wrappers that install the snap. On an old laptop that hurts:
+
+* Snaps are compressed images mounted at runtime. Cold starts are slow on old CPUs and disks.
+* They cost extra disk and RAM, add loop devices to `lsblk` and `df`, and refresh themselves in the background.
+* Confinement hides parts of the filesystem from the app. Outside tools such as geckodriver can hang or fail, see [Selenium](cap-2.md#6-selenium-and-webdriver).
+* A second package system next to apt to update, audit and back up.
+
+Check what you have:
 
 ```bash
-sudo snap install firefox
-sudo snap install chromium
 snap list
 ```
 
-Pick one, you rarely need both. Remove with `sudo snap remove firefox` or `sudo snap remove chromium`.
+### Remove the Firefox snap
+
+```bash
+sudo snap remove --purge firefox
+sudo apt remove firefox
+snap list
+```
+
+The second line only matters if the wrapper package is installed. Your profile (bookmarks, passwords) lives in `~/snap/firefox`, copy it first if you need it. `--purge` skips the automatic snapshot that snap otherwise keeps. Existing snapshots stay: list them with `sudo snap saved`, delete one with `sudo snap forget SET_ID`.
 
 ### Firefox without snap
 
-Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). Compare the key fingerprint with the one on that page before trusting the key. Untested on 26.04.
+Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). Untested on 26.04.
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
 wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O- | sudo tee /etc/apt/keyrings/packages.mozilla.org.asc > /dev/null
+gpg -n -q --import --import-options import-show /etc/apt/keyrings/packages.mozilla.org.asc
+```
+
+Compare the fingerprint with the one on Mozilla's page. Stop if it differs. Then:
+
+```bash
 echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" | sudo tee /etc/apt/sources.list.d/mozilla.list > /dev/null
 printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' | sudo tee /etc/apt/preferences.d/mozilla > /dev/null
 sudo apt update
+apt policy firefox
 sudo apt install firefox
 ```
 
-Undo: `sudo apt remove firefox`, then delete the three files created above. Ubuntu has no deb package for Chromium.
+`apt policy firefox` must show `packages.mozilla.org` as the candidate, not Ubuntu's wrapper. Without the pin, apt may install the snap wrapper again. Check afterwards with `snap list` and `firefox --version`.
+
+Undo: `sudo apt remove firefox`, then delete `/etc/apt/sources.list.d/mozilla.list`, `/etc/apt/preferences.d/mozilla` and `/etc/apt/keyrings/packages.mozilla.org.asc`.
+
+### Chromium and Chrome
+
+Ubuntu has no deb Chromium. Two ways:
+
+* **Selenium Manager (best for automation).** Nothing to install: on first run Selenium downloads Chrome for Testing and the matching chromedriver into `~/.cache/selenium`. It is not a system browser and has no menu entry. See [Selenium](cap-2.md#6-selenium-and-webdriver).
+* **Snap.** `sudo snap install chromium`. Works, with the snap downsides above.
+
+### Remove snapd completely (optional)
+
+Only if you need no snap at all.
+
+```bash
+snap list
+sudo snap remove --purge NAME
+sudo apt purge snapd
+rm -rf ~/snap
+```
+
+Repeat the second line for every snap except `snapd` first. Read apt's removal list before confirming: Firefox and Chromium wrappers may go, that is expected. Abort if it wants to remove more than that.
+
+Block it from coming back:
+
+```bash
+printf 'Package: snapd\nPin: release a=*\nPin-Priority: -10\n' | sudo tee /etc/apt/preferences.d/nosnap.pref > /dev/null
+sudo apt update
+```
+
+Afterwards `sudo apt install firefox` from Ubuntu's archive no longer works, use Mozilla's repository above. Undo: delete `nosnap.pref`, run `sudo apt update` and `sudo apt install snapd`.
 
 ## 6. Keyboard troubleshooting
 
