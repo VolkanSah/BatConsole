@@ -1,6 +1,6 @@
 # etc/sysctl.conf
 
-Kernel and network hardening from the 2025 guide, adjusted for 26.04 but **untested**. Do not apply it wholesale.
+Kernel and network hardening from the 2025 guide, adjusted for 26.04 but **not full tested**. Do not apply it wholesale.
 
 Install as a drop-in and apply:
 
