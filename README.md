@@ -1,5 +1,5 @@
 # BatConsole
-updated for 2027+ - still testing this weekend 😃
+updated for 2027+ - tested, works well on some old Thinkpad 😃
 
 Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
