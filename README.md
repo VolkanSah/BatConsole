@@ -4,7 +4,6 @@ Give an old laptop or desktop a useful second life. Start with Ubuntu Server, ad
 
 Our reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
 
-![ThinkPad X201](assets/x201-cover.jpg)
 
 A star is appreciated if this project helps you.
 
