@@ -43,6 +43,27 @@ ClientAliveCountMax 2
 AllowUsers yourusername
 ```
 
+Disabling passwords is stressful on a dev box. Three options, pick one:
+
+**A: Keys with little pain (recommended).** Two commands from your client, then it just works:
+
+```bash
+ssh-keygen -t ed25519
+ssh-copy-id YOURUSER@SERVER_IP
+```
+
+Test the key login in a second session, then set `PasswordAuthentication no`.
+
+**B: Passwords only from your LAN.** Keys everywhere else. Put the `Match` block at the end of the drop-in and use your own subnet:
+
+```conf
+PasswordAuthentication no
+Match Address 192.168.1.0/24
+    PasswordAuthentication yes
+```
+
+**C: Passwords on, risk reduced.** Only for a box that is never reachable from the internet: keep `AllowUsers` and `MaxAuthTries 3`, add `sudo ufw limit 22/tcp` and fail2ban ([README, section 8](README.md#8-optional-security-tools)), use a long passphrase.
+
 Optional: `Port 2222`. A different port is not a replacement for authentication. `Protocol 2` is obsolete, do not add it.
 
 ```bash
@@ -76,10 +97,11 @@ If you route a database through Tor, reconsider ([chapter 2](cap-2.md#8-optional
 
 ## Kernel settings (sysctl)
 
-The reviewed file is [`etc/sysctl.conf`](etc/README.md), untested on 26.04 and not meant to be applied wholesale. Install as a drop-in, apply, validate:
+The reviewed file is [`etc/sysctl.conf`](etc/README.md), untested on 26.04 and not meant to be applied wholesale. Newer Ubuntu releases often ship no `/etc/sysctl.conf`, that is fine, drop-ins in `/etc/sysctl.d/` always work. Run the commands from the repository folder (`cd BatConsole`), otherwise `etc/sysctl.conf` does not exist. Install as a drop-in, apply, validate:
 
 ```bash
-sudo cp etc/sysctl.conf /etc/sysctl.d/99-batconsole.conf
+ls etc/sysctl.conf
+sudo install -m 0644 etc/sysctl.conf /etc/sysctl.d/99-batconsole.conf
 sudo sysctl --system
 sudo sysctl -a 2>/dev/null | grep -E 'rp_filter|accept_redirects|send_redirects|accept_source_route|log_martians|icmp_echo_ignore|tcp_syncookies'
 ```

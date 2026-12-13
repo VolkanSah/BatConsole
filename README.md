@@ -1,10 +1,10 @@
-# BatConsole (2027)
-Perfect Server - Ubuntu 26.04 LTS
-
+# BatConsole
 
 Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
 
-Our reference machine is a ThinkPad X201 with 8 GB RAM and an 512 GB SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
+Our reference machine is a ThinkPad X201 with 8 GB RAM and an SSD. The guide targets Ubuntu Server 26.04 LTS on 64 bit hardware. Other devices may need different firmware or settings.
+
+![ThinkPad X201](assets/x201-cover.jpg)
 
 A star is appreciated if this project helps you.
 
@@ -114,6 +114,32 @@ ping -c 3 1.1.1.1
 getent hosts ubuntu.com
 ```
 
+### Optional: Stop waiting for the network at boot
+
+Useful if the system waits a long time for a network connection at boot, for example when using WiFi. See what is slow first:
+
+```bash
+systemd-analyze blame | head
+```
+
+If `systemd-networkd-wait-online.service` is at the top:
+
+```bash
+sudo systemctl mask systemd-networkd-wait-online.service
+```
+
+Reboot to test the change.
+
+⚠️ Networking still works, but services that need a connection immediately at boot may start before it is ready.
+
+If NetworkManager manages your WiFi, the slow unit is `NetworkManager-wait-online.service` instead, mask that one the same way.
+
+To undo:
+
+```bash
+sudo systemctl unmask systemd-networkd-wait-online.service
+```
+
 ## 3. Update and install tools
 
 ```bash
@@ -200,7 +226,7 @@ The second line only matters if the wrapper package is installed. Your profile (
 
 ### Firefox without snap
 
-Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). tested on 26.04.1 LTS
+Mozilla runs its own apt repository, see [Install Firefox on Linux](https://support.mozilla.org/kb/install-firefox-linux). Untested on 26.04.
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -403,6 +429,7 @@ Stress and fan tools (optional): `sudo apt install fancontrol stress s-tui`. Dia
 * [Chapter 5: server hardening](cap-5.md)
 * [Why Ubuntu?](why-ubuntu.md)
 * [Why Apache?](why-apache.md)
+* [TODO and ideas](TODO.md)
 
 The kernel settings in [`etc/`](etc/README.md) are untested. Do not apply them wholesale.
 

@@ -12,7 +12,7 @@ Debian is a valid alternative. Since Debian 12 the official installation media i
 | Security | AppArmor enabled by default | Keep it on, see [Chapter 5](cap-5.md) |
 | SSD trim | `fstrim.timer` | Check `systemctl status fstrim.timer` |
 | Power | TLP and thermald are optional | Check before installing, one manager only |
-| Snap | Used for Firefox and Chromium | Slow on old hardware, see [README, section 5](README.md#5-install-a-browser) |
+| Snap | Default for Firefox and Chromium | Not recommended on old hardware: slow start, extra RAM and disk. Remove it, see [README, section 5](README.md#5-install-a-browser) |
 | Suspend | Depends on kernel and firmware | Test on your machine |
 
 Check what actually runs on yours:
