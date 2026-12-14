@@ -1,17 +1,17 @@
-# 🦇 BatLicense (DBAD Edition) v1.0
+# BatLicense (DBAD Edition) v1.0
 > Hybrid license for ethical hackers, builders, and responsible humans
 
 ---
 
-## 📜 Core License
+##  Core License
 **This project is licensed under the [Don't Be a Dick Public License](https://github.com/philsturgeon/dbad)**  
-with additional terms below. By using this software, you agree:
+with additional terms below. By using this software/tipps, you agree:
 - Not to be a dick
 - To follow Batman's rules
 
 ---
 
-## 🚫 Batman's Additional Terms  
+## Batman's Additional Terms  
 *(What "Being a Dick" Specifically Includes for This Repository)*
 
 ### 1. NO IMPERSONATION  
@@ -41,7 +41,7 @@ Forks/derivatives must:
 
 ---
 
-## ✅ Explicitly Permitted (Non-Dick Behavior)
+## Explicitly Permitted (Non-Dick Behavior)
 - **Commercial services** using this code (SaaS/APIs/products)  
 - **Forking and modifying** for learning/improvement  
 - **Security research** with responsible disclosure  
@@ -49,7 +49,7 @@ Forks/derivatives must:
 
 ---
 
-## 🦇 Batman's Spirit Clause
+##  Batman's Spirit Clause
 > This license is a social contract first.  
 > If you use this work to:  
 > - Help others learn  
@@ -62,14 +62,14 @@ Forks/derivatives must:
 
 ---
 
-## ⚖️ Legal Structure
+## Legal Structure
 1. **Base License:** [DBAD v1.1](https://github.com/philsturgeon/dbad)  
 2. **Additional Terms:** These Batman rules extend the DBAD definition of "dick behavior"  
 3. **Precedence:** Batman terms prevail where DBAD is ambiguous about this project  
 
 ---
 
-## 🧩 How to Comply
+## How to Comply
 - **For code files:** Add header:  
   `# Licensed under DBAD + BatLicense (see repository)`  
 - **For derivatives:** Include `LICENSE.dbad` + `BATTERMS.md` files  
