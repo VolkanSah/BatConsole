@@ -1,4 +1,4 @@
-# BatConsole
+# BatConsole - "Build your own Batcave"
 > Perfect Server - Ubuntu 26.04 LTS
 
 Give an old laptop or desktop a useful second life. Start with Ubuntu Server, add a small desktop that runs only when needed, and choose the services you want.
