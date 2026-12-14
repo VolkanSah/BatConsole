@@ -1,4 +1,5 @@
 # Chapter 4: Security audit checklist
+> Learn the basics checks of your system!
 
 Optional. An audit raises questions, it does not prove a system is secure or anonymous. Use it only on systems you own or are authorised to assess. All commands here are read only. Review output for private data before sharing it. If a check leads to a change, record the original state and a recovery path first.
 
