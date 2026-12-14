@@ -2,15 +2,15 @@
 
 Open items, not promises.
 
-## To test
+## To test (or - [x] checked/tested)
 
-* Chapter 2: LAMP and the Python environment on a fresh install.
-* Graphics memory on the X201: the system shows about 7 GB RAM plus about 1.5 GB for the Intel HD graphics, factory default is 128 MB. Measure again.
+- [x] * Chapter 2: LAMP and the Python environment on a fresh install. 
+- [x] * Graphics memory on the X201: the system shows about 7 GB RAM plus about 1.5 GB for the Intel HD graphics, factory default is 128 MB. Measure again.
 * Which other sections of chapter 1 are verified on 26.04, then replace the warnings with a tested note.
 
 ## Desktop (GUI, audio, dev)
 
-* Audio: driver check and a small audio UI, to be chosen.
+- [x] * Audio: driver check and a small audio UI, to be chosen.
 * A small, stable graphical installer for `.deb` packages and programs, to be chosen.
 * XFCE prints `error opening dir /usr/share/xfce4/backdrops`. Find out which package provides the folder (installed with `--no-install-recommends`).
 * Trash is missing in the GUI session. Likely cause: `gvfs` is not installed. Test `sudo apt install gvfs`.
